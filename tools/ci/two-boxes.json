@@ -1,0 +1,8 @@
+{
+  "commands": [
+    {"command": "stencil.open", "params": {"builtin": "network"}},
+    {"command": "master.drop", "params": {"master": "network.router", "x": 2, "y": 4, "text": "Internet router", "font": {"size": 16, "bold": true, "align": 1}}, "as": "router"},
+    {"command": "master.drop", "params": {"master": "compute.server", "x": 5, "y": 4, "text": "File server", "font": {"size": 16, "bold": true, "align": 1}}, "as": "server"},
+    {"command": "connector.add", "params": {"from": "$router", "to": "$server"}}
+  ]
+}

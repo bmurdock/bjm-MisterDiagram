@@ -1,7 +1,7 @@
 # Installing MisterDiagram
 
 MisterDiagram is one file: a command-line program that also runs as an MCP server for AI
-agents. There is no installer and no window. These notes cover the alpha binaries on the
+agents. There is no installer and no window. These notes cover the beta binaries on the
 [Releases page](https://github.com/MisterDiagram/MisterDiagram/releases); building from source
 is at the end.
 
@@ -21,7 +21,7 @@ Pick the archive for your machine from the latest release:
 | Linux, Arm 64-bit (Raspberry Pi 4 and 5 with a 64-bit OS, Graviton, Ampere) | `misterdiagram-<version>-linux-arm64.tar.gz` |
 
 Download `SHA256SUMS` from the same release as well. Each archive holds a folder with the
-binary, `QUICKSTART.txt`, `CHANGELOG.md` (what works and the known gaps), the licences
+binary, `QUICKSTART.txt`, `two-boxes.json` (a first diagram), `CHANGELOG.md` (what works and the known gaps), the licences
 (`LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`, `ATTRIBUTION.md`), `THIRD-PARTY-LICENSES.txt` (the
 Rust crates linked into the binary) and the licences of the five embedded fonts under `fonts/`.
 
@@ -60,7 +60,7 @@ Each line should end in `OK` (macOS, Linux), or the two hexadecimal strings shou
 ## 3. Unpack and get past the first-run warnings
 
 The binaries are not signed. Code signing costs money and paperwork that this volunteer
-project has not taken on for an alpha; the source is public and the checksums above let you
+project has not taken on for a beta; the source is public and the checksums above let you
 confirm what you downloaded. Your operating system will still warn you the first time.
 
 ### macOS
@@ -144,22 +144,24 @@ So that `misterdiagram` works from any folder:
 for example `misterdiagram 0.1.0-beta.8 (0123456789ab, aarch64-apple-darwin)`. Include that
 line in any issue you report.
 
-## 5. First commands
+## 5. Make and preview your first diagram
 
 ```sh
 misterdiagram --version
-misterdiagram render drawing.vsdx --page 1 drawing.png
 misterdiagram run --batch two-boxes.json --save two-boxes.vsdx
+misterdiagram render two-boxes.vsdx --page 1 two-boxes.png
 ```
 
-Output is written to a temporary file beside the destination and renamed into place.
+The archive includes `two-boxes.json` next to the binary. The first command prints the version;
+the next two create a labelled router-to-server diagram and preview it as `two-boxes.png`. These
+commands work in macOS Terminal, Linux shells and PowerShell. Open `two-boxes.vsdx` in Visio if
+you have it. Output is written to a temporary file beside the destination and renamed into place.
 A symlink at the destination is replaced, not followed.
 
-`render` also writes `.svg`, `.pdf` and `.pptx`. For SVG, `--text-outlines` preserves glyph paths, while `--font-names exact` names only the document face for a PDF pipeline that has the real faces and embeds them by font registration. PDF and PPTX export all foreground pages when `--page` is omitted. PPTX supports editable shapes and text, with [named picture limitations](gaps.md#powerpoint-export-partial); native PowerPoint acceptance is pending. `QUICKSTART.txt` in the archive has the
-`two-boxes.json` script. `misterdiagram commands` lists every authoring command with its
+`render` also writes `.svg`, `.pdf` and `.pptx`. For SVG, `--text-outlines` preserves glyph paths, while `--font-names exact` names only the document face for a PDF pipeline that has the real faces and embeds them by font registration. PDF and PPTX export all foreground pages when `--page` is omitted. PPTX supports editable shapes and text, with [named picture limitations](gaps.md#powerpoint-export-partial); native PowerPoint acceptance is pending. `QUICKSTART.txt` in the archive explains the example. `misterdiagram commands` lists every authoring command with its
 parameters; the [README](../README.md) and [docs/mcp.md](mcp.md) cover the rest.
 
-A line like `warning: page 0 shape 12 User.FirstHeadingExtend: #NAME? SHEET.5!LISTORDER;
+A line like `warning: page 1 "Page-1" (ID 0) shape 12 User.FirstHeadingExtend: #NAME? SHEET.5!LISTORDER;
 used the value saved in the file` means a cell uses a ShapeSheet function MisterDiagram does
 not calculate yet (the container and list functions are the usual ones), so the render took
 the value Visio saved in the file. An unedited file still draws the way Visio last drew it;
@@ -273,6 +275,7 @@ cargo build --release -p misterdiagram-cli
 ```
 
 A source build reports `unknown commit` in `--version`; that is expected.
+The source checkout keeps the same first-diagram batch at `tools/ci/two-boxes.json`.
 
 ## Reporting problems
 

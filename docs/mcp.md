@@ -191,7 +191,7 @@ order) and `required`; disabled commands also have `enabled:false` and a reason.
 Pass 1 to 128 command `ids` for full schemas in that order, optionally with
 `detail:"summary"`. Pass `detail:"full"` for all full schemas. Unknown IDs are errors.
 Engine `engine.commands`, CLI
-`commands`/`describe`, and command resources retain full schemas by default.
+`commands`/`describe`, and command resources retain full schemas by default. Use `misterdiagram commands --list` for a readable CLI catalog.
 
 Cheap lookups: list command IDs once, fetch only the schemas you need with `ids`,
 outline a page, `find` a label, then read `style` before copying formatting.

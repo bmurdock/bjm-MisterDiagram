@@ -64,18 +64,18 @@ fn render(args: &[std::ffi::OsString]) -> Result<(), String> {
     while let Some(arg) = args.get(i) {
         match arg.to_str() {
             Some("--page" | "--scale") => {
-                let value = args.get(i + 1).and_then(|s| s.to_str()).ok_or("missing render option value")?;
+                let value = args.get(i + 1).and_then(|s| s.to_str()).ok_or("usage: missing render option value")?;
                 if arg == "--page" {
                     if page.is_some() {
                         return Err("usage: --page may be given once".into());
                     }
-                    page = Some(value.parse::<usize>().map_err(|_| "invalid page")?);
+                    page = Some(value.parse::<usize>().map_err(|_| "usage: invalid page")?);
                 } else {
                     if scale_seen {
                         return Err("usage: --scale may be given once".into());
                     }
                     scale_seen = true;
-                    options.scale = value.parse().map_err(|_| "invalid scale")?;
+                    options.scale = value.parse().map_err(|_| "usage: invalid scale")?;
                 }
                 i += 1;
             }
@@ -214,16 +214,111 @@ fn render(args: &[std::ffi::OsString]) -> Result<(), String> {
 fn version_line(commit: Option<&str>, target: &str) -> String {
     format!("misterdiagram {} ({}, {target})", env!("CARGO_PKG_VERSION"), commit.unwrap_or("unknown commit"))
 }
+const TOP_HELP: &str = "misterdiagram [--memory-limit MiB] [--stencil-path FOLDERS] COMMAND
+
+  run           Create or edit a drawing with engine commands
+  commands      Discover engine commands (--list for a readable catalog)
+  describe      Show the JSON parameter schema for one engine command
+  render        Render pages or a stencil contact sheet
+  convert       Save a drawing in another format
+  info          List package parts and relationships
+  sheet         Inspect ShapeSheet cells
+  mcp           Serve an MCP client over standard input and output
+  corpus check  Check the local private oracle corpus
+
+Create a blank drawing
+  misterdiagram run --save drawing.vsdx
+
+Use misterdiagram COMMAND --help for options and examples.
+SVG export options include --text-outlines and --font-names fallback|exact.
+Use --version to print the build version.";
+const RENDER_HELP: &str =
+    "misterdiagram render FILE [--page N] [--scale S] [--text-outlines] [--font-names fallback|exact] [--fit [--margin M]] OUT.{png,svg,pdf,pptx}
+misterdiagram render --masters STENCIL OUT.png
+Page numbers start at 1. PDF and PPTX include all foreground pages by default.
+Example
+  misterdiagram render drawing.vsdx --page 1 --fit --margin '5 mm' page.svg";
+const CONVERT_HELP: &str = "misterdiagram convert IN OUT [--text-outlines] [--font-names fallback|exact] [--fit [--margin M]]
+Save as VSDX, VSSX or VSTX, or export to PNG, SVG, PDF or PPTX.
+Example
+  misterdiagram convert drawing.vsdx drawing.pdf";
+const EXPORT_HELP: &str = "SVG uses editable text by default. --text-outlines writes glyph paths and --font-names exact names only the document face.
+--fit crops to foreground content. --margin adds a physical length on each side.";
+fn command_help(command: &str) -> Option<&'static str> {
+    Some(match command {
+        "run" => {
+            r#"misterdiagram run [--open FILE] [--cmd ID=JSON | --batch FILE] ... [--save FILE]
+Commands share one session and run in order. Each result is one JSON line.
+Example
+  misterdiagram run --cmd 'shape.draw.rect={"x":1,"y":1,"width":2,"height":1,"text":"Start"}' --save drawing.vsdx
+Use 'misterdiagram commands --list' to find IDs and 'misterdiagram describe ID' for parameters."#
+        }
+        "commands" => {
+            "misterdiagram commands [--list]
+Use --list to browse command IDs. Omit it for the full JSON catalog with parameter schemas.
+Example
+  misterdiagram commands --list"
+        }
+        "describe" => {
+            "misterdiagram describe ID
+Show an engine command and its JSON parameter schema. Find IDs with 'misterdiagram commands --list'.
+Example
+  misterdiagram describe shape.draw.rect"
+        }
+        "info" => {
+            "misterdiagram info FILE
+List package parts, content types, sizes and relationships as tab-separated text.
+Example
+  misterdiagram info drawing.vsdx"
+        }
+        "sheet" => {
+            "misterdiagram sheet FILE [--shape ID | --page N | --master ID | --document]
+Inspect ShapeSheet cells. Page numbers start at 1.
+Example
+  misterdiagram sheet drawing.vsdx --page 1"
+        }
+        "render" => RENDER_HELP,
+        "convert" => CONVERT_HELP,
+        "corpus" => {
+            "misterdiagram corpus check
+Run the oracle checks against corpus/ in the current directory.
+Example
+  misterdiagram corpus check"
+        }
+        "mcp" => {
+            "misterdiagram mcp [--memory-limit MiB] [--stencil-path FOLDERS]
+Start the stdio server for an MCP client. Configure the client to launch this command.
+Example
+  misterdiagram mcp --memory-limit 2048"
+        }
+        _ => return None,
+    })
+}
 fn execute(args: &[std::ffi::OsString], out: &mut impl Write) -> Result<(), String> {
     if args.len() > 4096 || args.iter().try_fold(0usize, |n, arg| n.checked_add(arg.as_encoded_bytes().len())).is_none_or(|n| n > 8 * 1024 * 1024) {
         return Err("argument count or byte limit".into());
     }
-    let (arguments, memory) = settings::parse(args, std::env::var_os("MISTERDIAGRAM_MEMORY_LIMIT"))?;
-    let (arguments, stencil_path) = settings::stencil_path(&arguments, std::env::var_os("MISTERDIAGRAM_STENCIL_PATH"))?;
+    let (arguments, memory) = settings::parse(args, std::env::var_os("MISTERDIAGRAM_MEMORY_LIMIT")).map_err(|e| format!("usage: {e}"))?;
+    let (arguments, stencil_path) =
+        settings::stencil_path(&arguments, std::env::var_os("MISTERDIAGRAM_STENCIL_PATH")).map_err(|e| format!("usage: {e}"))?;
     let args = arguments.as_slice();
-    match args.first().and_then(|a| a.to_str()) {
-        Some("--help") if args.len() == 1 => writeln!(out, "misterdiagram: info, sheet, render, convert, run, commands, describe, corpus check, mcp\nrender FILE [--page N] [--scale S] [--text-outlines] [--font-names fallback|exact] [--fit [--margin M]] OUT.{{png,svg,pdf,pptx}}\nconvert IN OUT [--text-outlines] [--font-names fallback|exact] [--fit [--margin M]]\nSVG uses editable text by default; --text-outlines writes glyph paths. --font-names exact names only the document face.\n--fit crops all formats to foreground drawing content; --margin adds a physical length (for example 5 mm) on each side.").map_err(|e|e.to_string()),
-        Some("render" | "convert") if args.len()==2 && args.get(1).is_some_and(|a|a=="--help") => writeln!(out, "render FILE [--page N] [--scale S] [--text-outlines] [--font-names fallback|exact] [--fit [--margin M]] OUT.{{png,svg,pdf,pptx}}\nconvert IN OUT [--text-outlines] [--font-names fallback|exact] [--fit [--margin M]]\nSVG uses editable text by default; --text-outlines writes glyph paths. --font-names exact names only the document face.\n--fit crops all formats to foreground drawing content; --margin adds a physical length (for example 5 mm) on each side.").map_err(|e|e.to_string()),
+    let command = args.first().and_then(|a| a.to_str());
+    if args.last().is_some_and(|arg| arg == "--help" || arg == "-h") {
+        let help = match args.len() {
+            1 => Some(TOP_HELP),
+            2 => command.and_then(command_help),
+            3 if command == Some("corpus") && args[1] == "check" => command_help("corpus"),
+            _ => None,
+        };
+        if let Some(help) = help {
+            writeln!(out, "{help}").map_err(|e| e.to_string())?;
+            if matches!(command, Some("render" | "convert")) {
+                writeln!(out, "{EXPORT_HELP}").map_err(|e| e.to_string())?;
+            }
+            return Ok(());
+        }
+    }
+    match command {
         Some("--version") if args.len() == 1 => {
             writeln!(out, "{}", version_line(option_env!("MISTERDIAGRAM_COMMIT"), env!("MISTERDIAGRAM_TARGET"))).map_err(|e| e.to_string())
         }
@@ -239,7 +334,7 @@ fn execute(args: &[std::ffi::OsString], out: &mut impl Write) -> Result<(), Stri
                         .and_then(|a| a.to_str())
                         .ok_or("missing numeric selector")?
                         .parse::<u32>()
-                        .map_err(|_| "invalid numeric selector")?;
+                        .map_err(|_| "usage: invalid numeric selector")?;
                     match flag {
                         "--page" => Selection::Page(n),
                         "--master" => Selection::Master(n),
@@ -275,7 +370,10 @@ fn execute(args: &[std::ffi::OsString], out: &mut impl Write) -> Result<(), Stri
             let mut server = misterdiagram_mcp::server::Server::new(Box::new(misterdiagram_mcp::headless::Headless { session }));
             server.serve(std::io::stdin().lock(), out).map_err(|e| e.to_string())
         }
-        _ => Err("usage: misterdiagram [--memory-limit MiB] [--stencil-path FOLDERS] <info FILE|sheet FILE|corpus check|render|convert|run|commands|describe|mcp>".into()),
+        Some("info") => Err("usage: misterdiagram info FILE".into()),
+        Some("sheet") => Err("usage: misterdiagram sheet FILE [--shape ID | --page N | --master ID | --document]".into()),
+        Some("corpus") => Err("usage: misterdiagram corpus check".into()),
+        _ => Err("usage: misterdiagram COMMAND [OPTIONS] (see misterdiagram --help)".into()),
     }
 }
 fn main() -> ExitCode {
