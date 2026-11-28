@@ -33,7 +33,7 @@ strict edits restore their snapshot; batch and composition discard the candidate
 This includes `engine.execute` delegation and orchestration outside strict edits.
 MCP adds a per-message backstop: an escaped panic logs to stderr and returns
 JSON-RPC -32603 with the request id (null if absent), then continues serving.
-External files already written remain external side effects.
+Save or export a file in a separate call after an edit batch succeeds.
 
 Recovery tests use real stdio and the unchanged package-comparison masks:
 
@@ -134,9 +134,8 @@ census only when the reader proves identical source, DOM, Shapes and Connects
 allocations. Detached contents and metadata remain charged; per-file checks and
 all ceilings are unchanged. An oversized snapshot fails with `batch undo snapshot exceeds retained budget` and
 the actual history-byte or fixed-node bound. Inventory rollback refusals also
-explain that opening stencils in their own call avoids that extra retention. Files already written
-by save/export commands are external side effects and are not removed on a
-later failure. Prefer saving after a successful batch. This transaction wrapper
+explain that opening stencils in their own call avoids that extra retention. A batch rejects `file.save` and `file.export`, including calls delegated through
+`engine.execute`. Save or export the finished document after the batch succeeds. This transaction wrapper
 does not implement the deferred-publication optimization shelved under #39.
 
 Engine control methods `engine.execute`, `engine.commands`, `document.inspect`

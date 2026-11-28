@@ -50,8 +50,7 @@ impl Session {
     }
 
     /// Execute in order, roll back the entire session on failure, or retain one
-    /// undo snapshot on success. File outputs already published by commands are
-    /// external side effects and are not reverted by session rollback.
+    /// undo snapshot on success. File publication belongs after the batch commits.
     /// https://learn.microsoft.com/en-us/office/vba/api/visio.application.beginundoscope
     /// https://learn.microsoft.com/en-us/office/vba/api/visio.application.endundoscope
     pub fn execute_batch(&mut self, params: &Value) -> Result<Value> {
@@ -79,11 +78,16 @@ impl Session {
                     return Err(operation("batch item requires command and optional params/as"));
                 }
                 let command = crate::edit::name(item, "command")?;
-                if command == "engine.batch"
-                    || (command == "engine.execute"
-                        && item.get("params").and_then(|p| p.get("command")).and_then(Value::as_str) == Some("engine.batch"))
-                {
+                let target = if command == "engine.execute" {
+                    item.get("params").and_then(|p| p.get("command")).and_then(Value::as_str)
+                } else {
+                    Some(command)
+                };
+                if target == Some("engine.batch") {
                     return Err(operation("nested batches are not supported; combine commands in one batch"));
+                }
+                if matches!(target, Some("file.save" | "file.export")) {
+                    return Err(operation("save and export write files; run them separately after the batch succeeds"));
                 }
                 let alias = reference_name(item)?;
                 if alias.is_some_and(|name| references.contains_key(name)) {
@@ -117,7 +121,6 @@ impl Session {
                     if matches!(error, crate::EngineError::Internal(..)) {
                         return Err(error);
                     }
-                    self.observe_external_save(&candidate);
                     let hint = if error.to_string().contains("retained") && self.stencil_inventory_changed(&candidate) {
                         "; opening stencils in their own call avoids inventory rollback retention"
                     } else {
@@ -146,7 +149,6 @@ impl Session {
         let inventory_changed = candidate.undo.back().is_some_and(|s| s.stencils.is_some());
         candidate.trim_history();
         if candidate.undo.is_empty() {
-            self.observe_external_save(&candidate);
             let error = if history > self.memory.history() {
                 crate::retention::retention_error(
                     "history",
@@ -166,15 +168,11 @@ impl Session {
             return Err(operation(format!("batch undo snapshot exceeds retained budget: {error}{hint}")));
         }
         if let Err(error) = candidate.check_retention(self.retention(), candidate.retention()) {
-            self.observe_external_save(&candidate);
             let hint = if inventory_changed { "; opening stencils in their own call avoids inventory rollback retention" } else { "" };
             return Err(operation(format!("{error}{hint}")));
         }
         candidate.add_route_warnings(&mut result);
-        if let Err(error) = crate::result_budget(&result) {
-            self.observe_external_save(&candidate);
-            return Err(error);
-        }
+        crate::result_budget(&result)?;
         *self = candidate;
         Ok(result)
     }
