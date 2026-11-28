@@ -693,6 +693,7 @@ dependencies = [
 name = "misterdiagram-engine"
 version = "0.1.0-beta.8"
 dependencies = [
+ "base64 0.22.1",
  "hayro-syntax",
  "image",
  "kurbo",

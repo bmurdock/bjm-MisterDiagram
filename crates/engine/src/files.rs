@@ -1,5 +1,7 @@
 //! File commands reuse the bounded model reader, writer and renderers.
 use crate::{Result, Selection, Session, operation};
+use base64::Engine as _;
+use image::ImageEncoder as _;
 use misterdiagram_vsdx::SaveKind;
 use serde_json::{Value, json};
 use std::{
@@ -24,6 +26,60 @@ pub(crate) fn path<'a>(p: &'a Value, key: &str) -> Result<&'a Path> {
 }
 fn extension(path: &Path) -> Result<String> {
     path.extension().and_then(|s| s.to_str()).map(str::to_ascii_lowercase).ok_or_else(|| operation("output needs a supported extension"))
+}
+const THUMBNAIL_MAX_EDGE: u16 = 640;
+const THUMBNAIL_MAX_BYTES: usize = 256 * 1024;
+
+struct LimitedBytes(Vec<u8>);
+impl std::io::Write for LimitedBytes {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        let next = self.0.len().checked_add(bytes.len()).ok_or_else(|| std::io::Error::other("thumbnail byte limit"))?;
+        if next > THUMBNAIL_MAX_BYTES {
+            return Err(std::io::Error::other("thumbnail byte limit"));
+        }
+        self.0.extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Rasterize from the evaluated scene rather than reopening the just-written output.
+fn thumbnail_png(scene: &misterdiagram_render::scene::Scene, options: misterdiagram_render::scene::Options) -> Result<String> {
+    let (width, height, _) = scene.canvas(options).map_err(operation)?;
+    let longest = f64::from(width.max(height)).max(1.);
+    for edge in [THUMBNAIL_MAX_EDGE, THUMBNAIL_MAX_EDGE / 2, THUMBNAIL_MAX_EDGE / 4, THUMBNAIL_MAX_EDGE / 8] {
+        let scale = options.scale * (f64::from(edge) / longest).min(1.);
+        let image = misterdiagram_render::raster::render(scene, misterdiagram_render::scene::Options { scale, ..options }).map_err(operation)?;
+        let mut encoded = LimitedBytes(Vec::new());
+        match image::codecs::png::PngEncoder::new(&mut encoded).write_image(
+            image.as_raw(),
+            image.width(),
+            image.height(),
+            image::ExtendedColorType::Rgba8,
+        ) {
+            Ok(()) => return Ok(base64::engine::general_purpose::STANDARD.encode(encoded.0)),
+            Err(error) if error.to_string().contains("thumbnail byte limit") => {}
+            Err(error) => return Err(operation(error)),
+        }
+    }
+    Err(operation("thumbnail byte limit"))
+}
+
+fn stencil_projection_counts(document: &misterdiagram_model::Document) -> serde_json::Value {
+    fn shapes(shape_list: &[misterdiagram_model::Shape]) -> usize {
+        shape_list.iter().fold(0usize, |count, shape| count.saturating_add(1).saturating_add(shapes(&shape.shapes)))
+    }
+    let dropped_shapes = document.pages.iter().fold(0usize, |count, page| count.saturating_add(shapes(&page.shapes)));
+    let dropped_connects = document.pages.iter().fold(0usize, |count, page| count.saturating_add(page.connects.len()));
+    json!({
+        "drawing_pages_omitted":document.pages.len(),
+        "page_metadata_entries_retained":1,
+        "masters_retained":document.masters.len(),
+        "shapes_omitted":dropped_shapes,
+        "connections_omitted":dropped_connects
+    })
 }
 /// Documents.Add's initial custom palette, before first-save RGB entries are appended.
 /// Witness: generated/basic/0001-probe.vsdx. The low-level skeleton retains its
@@ -155,9 +211,14 @@ pub(crate) fn save(s: &mut Session, p: &Value) -> Result<Value> {
     let stencil_projection = kind.projects_stencil(&s.document);
     let theme = misterdiagram_theme::Themes::from_document(&s.document).map_err(operation)?;
     let mut written = misterdiagram_vsdx::write_as_with_hosts(&s.document, kind, Some(&theme), Some(&misterdiagram_text::Host)).map_err(operation)?;
-    for ((page, id), limit) in &s.route_warnings {
-        written.warnings.push(format!("page {page} connector {id}: {limit}; obstacle-free fallback route"));
-        written.warning_count = written.warning_count.saturating_add(1);
+    let projection = stencil_projection.then(|| stencil_projection_counts(&s.document));
+    if !s.route_warnings.is_empty() {
+        let pages = s.document.page_locations();
+        for ((page_id, id), limit) in &s.route_warnings {
+            let label = pages.get(page_id).map_or_else(|| format!("page ID {page_id}"), |(ordinal, page)| page.diagnostic_label(*ordinal));
+            written.warnings.push(format!("{label} connector {id}: {limit}; obstacle-free fallback route"));
+            written.warning_count = written.warning_count.saturating_add(1);
+        }
     }
     let prior_count = written.warnings.len();
     let (saved_warnings, saved_count) = crate::recovery::saved_warnings(&s.document)?;
@@ -165,10 +226,28 @@ pub(crate) fn save(s: &mut Session, p: &Value) -> Result<Value> {
     written.warnings.extend(saved_warnings);
     crate::recovery::unique(&mut written.warnings);
     written.warning_count = written.warning_count.saturating_sub(prior_count).saturating_add(written.warnings.len());
+    if let Some(projection) = &projection
+        && (projection["drawing_pages_omitted"].as_u64().unwrap_or(0) > 1
+            || projection["shapes_omitted"].as_u64().unwrap_or(0) > 0
+            || projection["connections_omitted"].as_u64().unwrap_or(0) > 0)
+    {
+        written.warnings.push(format!(
+            "stencil projection omitted drawing contents from {} page(s): {} shape(s) and {} connection(s); retained one PageSheet metadata entry",
+            projection["drawing_pages_omitted"], projection["shapes_omitted"], projection["connections_omitted"]
+        ));
+        written.warning_count = written.warning_count.saturating_add(1);
+    }
+    if s.document.macros_removed {
+        written.warnings.push("macros were removed while opening this document; the saved package contains no macros".into());
+        written.warning_count = written.warning_count.saturating_add(1);
+    }
     let saved_generation = s.save_generation.checked_add(1).ok_or_else(|| operation("save generation limit"))?;
+    let mut result = json!({"path":absolute.to_string_lossy(),"bytes":written.bytes.len(),"macros_removed":s.document.macros_removed,"stencil_projection":projection,"warnings":written.warnings,"warning_count":written.warning_count});
+    s.add_route_warnings(&mut result);
+    crate::result_budget(&result)?;
     atomic_write(&absolute, &written.bytes)?;
     s.save_generation = saved_generation;
-    let saved_path = absolute.canonicalize().unwrap_or(absolute);
+    let saved_path = absolute.canonicalize().unwrap_or_else(|_| absolute.clone());
     if !stencil_projection {
         s.saved_revision = Some(s.revision);
         s.path = Some(saved_path);
@@ -177,7 +256,7 @@ pub(crate) fn save(s: &mut Session, p: &Value) -> Result<Value> {
         // revision is no longer backed by that file if we replace it in place.
         s.saved_revision = None;
     }
-    Ok(json!({"bytes":written.bytes.len(),"warnings":written.warnings,"warning_count":written.warning_count}))
+    Ok(result)
 }
 /// Export a page through the established renderer. PDF without a page includes
 /// every foreground page, matching the existing CLI's PDF export surface.
@@ -186,6 +265,7 @@ pub(crate) fn save(s: &mut Session, p: &Value) -> Result<Value> {
 pub(crate) fn export(s: &mut Session, p: &Value) -> Result<Value> {
     use misterdiagram_render::{pdf, raster, scene, svg};
     let path = path(p, "path")?;
+    let absolute = std::path::absolute(path).map_err(operation)?;
     let ext = extension(path)?;
     if !matches!(ext.as_str(), "png" | "svg" | "pdf" | "pptx") {
         return Err(operation("export extension must be png, svg, pdf or pptx"));
@@ -204,6 +284,7 @@ pub(crate) fn export(s: &mut Session, p: &Value) -> Result<Value> {
         .unwrap_or_default();
     let fit = p.get("fit").map(|v| v.as_bool().ok_or_else(|| operation("fit must be boolean"))).transpose()?.unwrap_or(false);
     let margin = p.get("margin").map(|v| v.as_str().ok_or_else(|| operation("margin must be a measurement string"))).transpose()?;
+    let thumbnail = p.get("thumbnail").map(|v| v.as_bool().ok_or_else(|| operation("thumbnail must be boolean"))).transpose()?.unwrap_or(false);
     let options = scene::Options {
         scale,
         text_outlines,
@@ -216,10 +297,16 @@ pub(crate) fn export(s: &mut Session, p: &Value) -> Result<Value> {
     .with_fit(fit, margin)
     .map_err(operation)?;
     if ext == "pptx" {
+        if thumbnail {
+            return Err(operation("thumbnail requires PNG, SVG or PDF export"));
+        }
         let mut output = misterdiagram_export::document(&s.document, page, options).map_err(operation)?;
-        atomic_write(path, &output.bytes)?;
         crate::recovery::unique(&mut output.warnings);
-        return Ok(json!({"bytes":output.bytes.len(),"pages":output.pages,"warning_count":output.warnings.len(),"warnings":output.warnings}));
+        let mut result = json!({"path":absolute.to_string_lossy(),"bytes":output.bytes.len(),"pages":output.pages,"macros_removed":s.document.macros_removed,"warning_count":output.warnings.len(),"warnings":output.warnings});
+        s.add_route_warnings(&mut result);
+        crate::result_budget(&result)?;
+        atomic_write(&absolute, &output.bytes)?;
+        return Ok(result);
     }
     let mut budget = scene::SceneBudget::default();
     let scenes = if ext == "pdf" && page.is_none() {
@@ -236,24 +323,34 @@ pub(crate) fn export(s: &mut Session, p: &Value) -> Result<Value> {
         ]
     };
     let first = scenes.first().ok_or_else(|| operation("no foreground page"))?;
-    let bytes = match ext.as_str() {
+    let thumbnail_png_base64 = if thumbnail { Some(thumbnail_png(first, options)?) } else { None };
+    let (bytes, pdf_warnings) = match ext.as_str() {
         "png" => {
             let image = raster::render(first, options).map_err(operation)?;
             let mut buffer = std::io::Cursor::new(Vec::new());
             image.write_to(&mut buffer, image::ImageFormat::Png).map_err(operation)?;
-            buffer.into_inner()
+            (buffer.into_inner(), Vec::new())
         }
-        "svg" => svg::render(first, options).map_err(operation)?.into_bytes(),
-        "pdf" => pdf::render(&scenes, options).map_err(operation)?,
+        "svg" => (svg::render(first, options).map_err(operation)?.into_bytes(), Vec::new()),
+        "pdf" => pdf::render_with_warnings(&scenes, options).map_err(operation)?,
         _ => return Err(operation("unsupported export extension")),
     };
-    atomic_write(path, &bytes)?;
     let mut warnings: Vec<_> = scenes.iter().flat_map(|s| s.warnings.iter().cloned()).take(1000).collect();
     if ext == "svg" {
         warnings.extend(svg::warnings(first, options).into_iter().take(1000usize.saturating_sub(warnings.len())));
     }
+    if ext == "pdf" {
+        warnings.extend(pdf_warnings.into_iter().take(1000usize.saturating_sub(warnings.len())));
+    }
     crate::recovery::unique(&mut warnings);
-    Ok(json!({"bytes":bytes.len(),"pages":scenes.len(),"warning_count":warnings.len(),"warnings":warnings}))
+    let mut result = json!({"path":absolute.to_string_lossy(),"bytes":bytes.len(),"pages":scenes.len(),"macros_removed":s.document.macros_removed,"warning_count":warnings.len(),"warnings":warnings});
+    if let Some(thumbnail) = thumbnail_png_base64 {
+        result["thumbnail_png_base64"] = Value::String(thumbnail);
+    }
+    s.add_route_warnings(&mut result);
+    crate::result_budget(&result)?;
+    atomic_write(&absolute, &bytes)?;
+    Ok(result)
 }
 struct Temporary(PathBuf);
 impl Drop for Temporary {
@@ -312,11 +409,13 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
     Err(operation("could not reserve an output temporary file"))
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
 
+    #[cfg(unix)]
     #[test]
     fn replacement_temporary_is_private_from_creation_and_published_mode_is_preserved() {
         let root = std::env::temp_dir().join(format!("misterdiagram-output-permissions-{}", std::process::id()));
@@ -329,6 +428,63 @@ mod tests {
         atomic_write(&path, b"replacement").unwrap();
         assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o640);
         assert_eq!(std::fs::read(&path).unwrap(), b"replacement");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn save_and_preview_report_resolved_paths_and_conversion_details() {
+        let root = std::env::temp_dir().join(format!("misterdiagram-file-result-{}", std::process::id()));
+        std::fs::create_dir(&root).unwrap();
+        let mut session = Session::new();
+        session.execute("shape.draw.rect", &json!({"x":1,"y":1,"width":2,"height":1})).unwrap();
+        session.execute("page.add", &json!({"name":"Second"})).unwrap();
+        let stencil = root.join("projected.vssx");
+        let saved = session.execute("file.save", &json!({"path":&stencil})).unwrap();
+        assert_eq!(saved["path"], stencil.to_string_lossy().as_ref());
+        assert_eq!(saved["macros_removed"], false);
+        assert_eq!(saved["stencil_projection"]["drawing_pages_omitted"], 2);
+        assert_eq!(saved["stencil_projection"]["masters_retained"], misterdiagram_vsdx::read(&stencil).unwrap().masters.len());
+        assert_eq!(saved["stencil_projection"]["shapes_omitted"], 1);
+        assert!(
+            saved["warnings"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|warning| warning.as_str().is_some_and(|text| text.contains("stencil projection omitted")))
+        );
+        let preview = root.join("preview.png");
+        let rendered = session.execute("file.export", &json!({"path":&preview,"thumbnail":true})).unwrap();
+        assert_eq!(rendered["path"], preview.to_string_lossy().as_ref());
+        assert_eq!(rendered["macros_removed"], false);
+        let thumbnail = rendered["thumbnail_png_base64"].as_str().unwrap();
+        let bytes = base64::engine::general_purpose::STANDARD.decode(thumbnail).unwrap();
+        assert!(bytes.len() <= THUMBNAIL_MAX_BYTES);
+        let image = image::load_from_memory(&bytes).unwrap();
+        assert!(image.width() <= u32::from(THUMBNAIL_MAX_EDGE) && image.height() <= u32::from(THUMBNAIL_MAX_EDGE));
+        assert!(image.width() > 0 && image.height() > 0);
+        let aspect = f64::from(image.width()) / f64::from(image.height());
+        assert!((1.5..=2.5).contains(&aspect), "unexpected preview aspect ratio: {aspect}");
+        std::sync::Arc::make_mut(&mut session.document).macros_removed = true;
+        let macro_result = session.execute("file.save", &json!({"path":root.join("macro-removed.vsdx")})).unwrap();
+        assert_eq!(macro_result["macros_removed"], true);
+        assert!(macro_result["warning_count"].as_u64().is_some_and(|count| count > 0));
+        assert!(
+            macro_result["warnings"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|warning| warning.as_str().is_some_and(|text| text.contains("macros were removed")))
+        );
+        let mut empty = Session::new();
+        empty.execute("page.add", &json!({"name":"Named but empty"})).unwrap();
+        let empty_projection = empty.execute("file.save", &json!({"path":root.join("empty-pages.vssx")})).unwrap();
+        assert!(
+            empty_projection["warnings"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|warning| warning.as_str().is_some_and(|text| text.contains("omitted drawing contents from 2 page")))
+        );
         std::fs::remove_dir_all(root).unwrap();
     }
 }

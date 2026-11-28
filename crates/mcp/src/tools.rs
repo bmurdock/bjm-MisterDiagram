@@ -2,7 +2,10 @@
 use crate::backend::Backend;
 use serde_json::{Value, json};
 pub(crate) const TOOL_RESULT_BYTES: usize = 1024 * 1024;
-pub struct ToolResult(Result<Value, String>);
+pub struct ToolResult {
+    value: Result<Value, String>,
+    thumbnail: bool,
+}
 struct ResultBudget(usize);
 impl std::io::Write for ResultBudget {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
@@ -18,14 +21,19 @@ fn error_result(message: &str) -> Value {
 }
 impl ToolResult {
     pub fn to_value(self) -> Value {
-        let result = match self.0 {
-            Ok(v) => {
+        let result = match self.value {
+            Ok(mut v) => {
+                let thumbnail = if self.thumbnail { v.as_object_mut().and_then(|object| object.remove("thumbnail_png_base64")) } else { None };
                 if serde_json::to_writer(ResultBudget(TOOL_RESULT_BYTES), &v).is_err() {
                     return error_result(
                         "tool result exceeds 1048576 byte budget; use cells/sections/page inspection filters, query/limit for stencil search, or fewer batch commands",
                     );
                 }
-                json!({"content":[{"type":"text","text":v.to_string()}],"isError":false})
+                let mut content = vec![json!({"type":"text","text":v.to_string()})];
+                if let Some(thumbnail) = thumbnail {
+                    content.push(json!({"type":"image","data":thumbnail,"mimeType":"image/png"}));
+                }
+                json!({"content":content,"isError":false})
             }
             Err(e) => error_result(&e),
         };
@@ -63,12 +71,12 @@ const TOOLS: &[(&str, &str, &str)] = &[
     (
         "batch",
         "engine.batch",
-        "Use instead of repeated run_command calls for an atomic interactive edit with references and one undo step; equivalent to run_command engine.batch. Use a CLI script for hundreds of data-generated commands. Inspection items get the same compact defaults as run_command.",
+        "Use instead of repeated run_command calls for an atomic interactive edit with references and one undo step; equivalent to run_command engine.batch. Run file.save or file.export separately after a successful batch. Use a CLI script for hundreds of data-generated commands. Inspection items get the same compact defaults as run_command.",
     ),
     (
         "inspect_document",
         "document.inspect",
-        "Compact document outline by default. Filter by page, find or ids; request sections or cells for detail, including style for copying formats. sections listing returns the detailed listing.",
+        "Compact document outline by default. Filter by page, find or ids; request sections or cells for detail, including style for copying formats. Large outlines return next_cursor; repeat the same filters with cursor to continue, or set limit for a smaller response. sections listing returns the detailed listing.",
     ),
     (
         "inspect_shape",
@@ -106,6 +114,11 @@ fn schema(name: &str, command: &str) -> Result<Value, String> {
     if name == "connect" {
         schema["properties"]["mode"] = json!({"type":"string","enum":["static","dynamic"],"description":"Glue mode: static connection-point glue or dynamic whole-shape glue; unitless."});
         schema["properties"]["point"] = json!({"type":"string","minLength":1,"maxLength":65536,"description":"Universal connection X-cell name on the target shape, for example Connections.X1."});
+    }
+    if name != "render"
+        && let Some(properties) = schema.get_mut("properties").and_then(Value::as_object_mut)
+    {
+        properties.remove("thumbnail");
     }
     Ok(schema)
 }
@@ -154,58 +167,97 @@ fn compact_item(item: &mut Value, depth: usize) -> bool {
     true
 }
 pub fn call_tool(b: &mut dyn Backend, name: &str, args: &Value) -> ToolResult {
-    ToolResult((|| {
-        let (_, command, _) = TOOLS.iter().find(|(n, _, _)| *n == name).ok_or_else(|| format!("unknown tool: {name}"))?;
-        if !args.is_object() {
-            return Err("tool arguments must be an object".into());
-        }
-        let mut command = *command;
-        let mut params = args.clone();
-        if !compact_defaults(command, &mut params, 0) {
-            params = args.clone();
-        }
-        if name == "connect" {
-            let mode = args
-                .get("mode")
-                .map(|v| v.as_str().ok_or("mode must be static or dynamic"))
-                .transpose()?
-                .unwrap_or(if args.get("point").is_some() { "static" } else { "dynamic" });
-            if mode == "static" {
-                command = "connect.static";
-            } else if mode != "dynamic" {
-                return Err("mode must be static or dynamic".into());
+    let thumbnail = name == "render" && args.get("thumbnail").and_then(Value::as_bool) == Some(true);
+    ToolResult {
+        thumbnail,
+        value: (|| {
+            let (_, command, _) = TOOLS.iter().find(|(n, _, _)| *n == name).ok_or_else(|| format!("unknown tool: {name}"))?;
+            if !args.is_object() {
+                return Err("tool arguments must be an object".into());
             }
-            if let Some(p) = params.as_object_mut() {
-                p.remove("mode");
+            let mut command = *command;
+            let mut params = args.clone();
+            if !compact_defaults(command, &mut params, 0) {
+                params = args.clone();
             }
-        }
-        if name == "export"
-            && args
-                .get("path")
-                .and_then(Value::as_str)
-                .and_then(|s| std::path::Path::new(s).extension())
-                .is_some_and(|s| s.eq_ignore_ascii_case("vsdx"))
-        {
-            command = "file.save";
-        }
-        b.call(command, params)
-    })())
+            if name == "connect" {
+                let mode = args
+                    .get("mode")
+                    .map(|v| v.as_str().ok_or("mode must be static or dynamic"))
+                    .transpose()?
+                    .unwrap_or(if args.get("point").is_some() { "static" } else { "dynamic" });
+                if mode == "static" {
+                    command = "connect.static";
+                } else if mode != "dynamic" {
+                    return Err("mode must be static or dynamic".into());
+                }
+                if let Some(p) = params.as_object_mut() {
+                    p.remove("mode");
+                }
+            }
+            if name == "export"
+                && args
+                    .get("path")
+                    .and_then(Value::as_str)
+                    .and_then(|s| std::path::Path::new(s).extension())
+                    .is_some_and(|s| s.eq_ignore_ascii_case("vsdx"))
+            {
+                command = "file.save";
+            }
+            b.call(command, params)
+        })(),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    struct PreviewBackend;
+    impl Backend for PreviewBackend {
+        fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
+            assert_eq!(method, "file.export");
+            assert_eq!(params["thumbnail"], true);
+            Ok(json!({"path":"/tmp/preview.png","bytes":4,"thumbnail_png_base64":"iVBORw0KGgo="}))
+        }
+        fn has_ui(&self) -> bool {
+            false
+        }
+        fn describe(&self) -> String {
+            "test".into()
+        }
+    }
     #[test]
     fn oversized_tool_results_fail_instead_of_truncating() {
         for v in [json!("x".repeat(TOOL_RESULT_BYTES)), json!("\"".repeat(TOOL_RESULT_BYTES / 3))] {
-            let result = ToolResult(Ok(v)).to_value();
+            let result = ToolResult { value: Ok(v), thumbnail: false }.to_value();
             assert_eq!(result["isError"], true);
             let message = result["content"][0]["text"].as_str().unwrap();
             assert!(message.contains("budget") && message.contains("sections"), "{message}");
             assert!(result.to_string().len() < 1024);
         }
-        let result = ToolResult(Ok(json!({"kept":"complete"}))).to_value();
+        let result = ToolResult { value: Ok(json!({"kept":"complete"})), thumbnail: false }.to_value();
         assert_eq!(result["isError"], false);
         assert_eq!(serde_json::from_str::<Value>(result["content"][0]["text"].as_str().unwrap()).unwrap(), json!({"kept":"complete"}));
+    }
+    #[test]
+    fn render_thumbnail_is_an_image_content_item_not_json_payload() {
+        let mut backend = PreviewBackend;
+        let result = call_tool(&mut backend, "render", &json!({"path":"preview.png","thumbnail":true})).to_value();
+        assert_eq!(result["isError"], false);
+        assert_eq!(result["content"].as_array().map(Vec::len), Some(2));
+        assert_eq!(result["content"][1]["type"], "image");
+        assert_eq!(result["content"][1]["mimeType"], "image/png");
+        assert!(result["content"][0]["text"].as_str().is_some_and(|text| !text.contains("thumbnail_png_base64")));
+        let schemas = tool_definitions().unwrap();
+        let render = schemas.as_array().unwrap().iter().find(|tool| tool["name"] == "render").unwrap();
+        let export = schemas.as_array().unwrap().iter().find(|tool| tool["name"] == "export").unwrap();
+        assert!(render["inputSchema"]["properties"].get("thumbnail").is_some());
+        assert!(export["inputSchema"]["properties"].get("thumbnail").is_none());
+    }
+    #[test]
+    fn inline_thumbnail_respects_the_mcp_envelope_budget() {
+        let result = ToolResult { value: Ok(json!({"thumbnail_png_base64":"x".repeat(TOOL_RESULT_BYTES)})), thumbnail: true }.to_value();
+        assert_eq!(result["isError"], true);
+        assert!(result["content"][0]["text"].as_str().is_some_and(|message| message.contains("budget")));
     }
 }

@@ -7,12 +7,12 @@ use misterdiagram_engine::Session;
 use misterdiagram_mcp::{headless::Headless, server::Server};
 use serde_json::{Value, json};
 use std::{path::Path, process::Command};
-const WARNING: &str = "shape 7: 2 metafile text records kept as outlines (symbol font or glyph indexes)";
+const WARNING: &str = "2 metafile text records kept as outlines (symbol font or glyph indexes)";
 fn call(server: &mut Server, name: &str, args: Value) -> Value {
     server.handle(json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":name,"arguments":args}})).unwrap()
 }
 #[test]
-fn svg_metafile_warning_is_per_shape_and_only_on_editable_svg() {
+fn editable_svg_and_pdf_identify_metafile_records_kept_as_outlines() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/debug/svg-metafile-public").join(std::process::id().to_string());
     std::fs::create_dir_all(&dir).unwrap();
     let input = dir.join("original.vsdx");
@@ -32,7 +32,7 @@ fn svg_metafile_warning_is_per_shape_and_only_on_editable_svg() {
     for (ext, outlines) in [("svg", false), ("svg", true), ("png", false), ("pdf", false), ("pptx", false)] {
         for surface in ["render", "convert", "file.export", "mcp-render", "mcp-export"] {
             let output = dir.join(format!("{surface}-{outlines}.{ext}"));
-            let expected = usize::from(ext == "svg" && !outlines);
+            let expected = usize::from(ext == "pdf" || (ext == "svg" && !outlines));
             let diagnostics = if surface == "file.export" {
                 session.execute(surface, &json!({"path":output,"text_outlines":outlines})).unwrap().to_string()
             } else if surface.starts_with("mcp-") {
@@ -52,6 +52,9 @@ fn svg_metafile_warning_is_per_shape_and_only_on_editable_svg() {
                 format!("{}{}", String::from_utf8_lossy(&result.stdout), String::from_utf8_lossy(&result.stderr))
             };
             assert_eq!(diagnostics.matches(WARNING).count(), expected, "{surface} {ext} {outlines}: {diagnostics}");
+            if expected > 0 {
+                assert!(diagnostics.contains("shape 7"), "{diagnostics}");
+            }
             if ext == "svg" {
                 assert_eq!(std::fs::read_to_string(&output).unwrap().matches("<text ").count(), if outlines { 0 } else { 2 });
             }
