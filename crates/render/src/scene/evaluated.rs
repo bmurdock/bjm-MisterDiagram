@@ -47,6 +47,7 @@ pub struct EvaluatedShape {
     pub text_body: Option<TextBody>,
     pub text_block: Option<EvaluatedTextBlock>,
     pub has_shadow: bool,
+    pub hyperlinks: Vec<ShapeHyperlink>,
     /// Foreign content and text follow native geometry in the own-shape projection.
     pub content_start: usize,
     pub foreign_end: usize,
@@ -106,6 +107,7 @@ impl EvaluatedShape {
             text_body: None,
             text_block: None,
             has_shadow: false,
+            hyperlinks: Vec::new(),
             content_start: 0,
             foreign_end: 0,
             drawing: Scene {
@@ -115,6 +117,7 @@ impl EvaluatedShape {
                 pdf_strokes: BTreeMap::new(),
                 bounds: Rect::ZERO,
                 page_size: (1., 1.),
+                navigation: Default::default(),
             },
             children: Vec::new(),
         })
@@ -133,8 +136,16 @@ impl EvaluatedShape {
         for (index, pen) in self.drawing.pdf_strokes {
             scene.pdf_strokes.insert(index.checked_add(offset).ok_or("PDF operation index limit")?, pen);
         }
+        let own_ops = offset..offset.checked_add(self.drawing.ops.len()).ok_or("render operation limit")?;
         scene.ops.extend(self.drawing.ops);
         scene.warnings.extend(self.drawing.warnings);
+        for link in self.hyperlinks {
+            let page = match self.scope {
+                Scope::PageShape { page, .. } => Some(page),
+                _ => None,
+            };
+            scene.navigation.links.push(LinkRegion { page, shape: self.id, bounds: self.bounds, ops: own_ops.clone(), link });
+        }
         for child in children {
             child.append_to(scene)?;
         }
@@ -150,6 +161,9 @@ impl EvaluatedShape {
         }
         if let Some(body) = &self.text_body {
             charge_text(body, budget)?;
+        }
+        for link in &self.hyperlinks {
+            budget.charge(link.address.capacity().saturating_add(link.sub_address.capacity()).saturating_add(link.description.capacity()))?;
         }
         Ok(())
     }

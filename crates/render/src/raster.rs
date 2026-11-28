@@ -156,8 +156,15 @@ mod vector_budget_tests {
                 transform: Affine::IDENTITY,
             },
         };
-        let mut scene =
-            Scene { ops: vec![pattern.clone()], bounds, page_size: (1., 1.), fit_empty: false, warnings: vec![], pdf_strokes: Default::default() };
+        let mut scene = Scene {
+            ops: vec![pattern.clone()],
+            bounds,
+            page_size: (1., 1.),
+            fit_empty: false,
+            warnings: vec![],
+            navigation: Default::default(),
+            pdf_strokes: Default::default(),
+        };
         let options = Options { page_canvas: true, ..Default::default() };
         let cap = 96 * 96;
         let svg = svg::render_limited(&scene, options, cap, VECTOR_OUTPUT_BYTES).unwrap();
@@ -288,6 +295,7 @@ mod tests {
         let mut scene = Scene {
             ops: vec![Op::Pop],
             warnings: vec![],
+            navigation: Default::default(),
             pdf_strokes: Default::default(),
             bounds: Rect::ZERO,
             page_size: (1., 1.),
@@ -320,6 +328,7 @@ mod tests {
         source.put_pixel(1, 0, image::Rgba([0, 0, 255, 0]));
         let scene = Scene {
             fit_empty: false,
+            navigation: Default::default(),
             pdf_strokes: Default::default(),
             warnings: vec![],
             ops: vec![Op::Image { pixels: Arc::new(source), transform: Affine::scale(0.1) }],
@@ -335,6 +344,7 @@ mod tests {
     fn portrait_export_preserves_angles() {
         let scene = Scene {
             fit_empty: false,
+            navigation: Default::default(),
             pdf_strokes: Default::default(),
             warnings: vec![],
             ops: vec![],
@@ -377,6 +387,7 @@ mod tests {
         }
         let scene = Scene {
             fit_empty: false,
+            navigation: Default::default(),
             pdf_strokes: Default::default(),
             warnings: vec![],
             ops: vec![],
@@ -388,6 +399,7 @@ mod tests {
         for stroke in [kurbo::Stroke::new(f64::NAN), kurbo::Stroke::new(1.).with_dashes(0., [0., 0.])] {
             let scene = Scene {
                 fit_empty: false,
+                navigation: Default::default(),
                 pdf_strokes: Default::default(),
                 warnings: vec![],
                 ops: vec![Op::Stroke { path: Rect::new(0., 0., 1., 1.).to_path(0.01), stroke, color: misterdiagram_color::Rgba::BLACK }],

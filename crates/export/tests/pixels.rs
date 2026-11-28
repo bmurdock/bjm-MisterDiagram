@@ -54,6 +54,7 @@ fn foreign_pixels_are_serialized_and_deduplicated() {
                 Op::Pop,
             ],
             warnings: vec![],
+            navigation: Default::default(),
             pdf_strokes: Default::default(),
             bounds: Rect::ZERO,
             page_size: page.scene.page_size,

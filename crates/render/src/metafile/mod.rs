@@ -38,7 +38,7 @@ pub struct Imported {
     pub warnings: Vec<String>,
 }
 /// Most objects an import makes (a hostile file can't exhaust memory with them).
-const MAX_NODES: usize = 100_000;
+pub(crate) const MAX_NODES: usize = 100_000;
 pub(crate) const EMBEDDED_ALLOCATION_LIMIT: &str = "export scene memory limit: embedded EMF allocation";
 /// Objects and clips reaching further than this from the origin (points, well inside the canvas)
 /// are left out: they come from damaged or hostile coordinates.
@@ -910,15 +910,7 @@ impl Player {
         let em = if f.height < 0.0 { -f.height } else { f.height * 0.85 };
         let size = if em > 0.0 && (em * k).is_finite() { (em * k).clamp(0.5, 5000.0) } else { 12.0 };
         let db = misterdiagram_fonts::FontDb::global();
-        let face = db.face(
-            if f.face.trim().is_empty() { "Arial" } else { f.face.trim() },
-            match (f.weight >= 600, f.italic) {
-                (true, true) => "Bold Italic",
-                (true, false) => "Bold",
-                (false, true) => "Italic",
-                _ => "Regular",
-            },
-        );
+        let face = MetaText::face(&f.face, f.weight, f.italic);
         let glyphs = misterdiagram_fonts::shape(&face, &s, &[], |c| c);
         let advance: f64 = glyphs.iter().map(|g| f64::from(g.x_advance)).sum::<f64>() * size / face.upem.max(1.);
         let x = match align & 6 {

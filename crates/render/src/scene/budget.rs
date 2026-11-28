@@ -132,6 +132,7 @@ mod tests {
             fit_empty: false,
             warnings: vec![],
             ops: vec![],
+            navigation: Default::default(),
             pdf_strokes: Default::default(),
             bounds: kurbo::Rect::ZERO,
             page_size: (1., 1.),

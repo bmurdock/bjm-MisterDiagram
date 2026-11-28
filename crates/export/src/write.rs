@@ -9,6 +9,7 @@ use misterdiagram_opc::{
     xml::{A, W},
 };
 use misterdiagram_render::scene::{EvaluatedPage, Options, Scene};
+use std::collections::BTreeMap;
 
 mod connectors;
 mod content;
@@ -81,6 +82,11 @@ pub(crate) fn render_limited(scenes: &[Page], colors: &[Rgba; 12], options: Opti
     let mut rels = RelsOut::default();
     let master = rels.add("slideMaster", "slideMasters/slideMaster1.xml", false);
     let mut slides = Vec::new();
+    let page_names: BTreeMap<_, _> = scenes
+        .iter()
+        .enumerate()
+        .filter_map(|(index, page)| (!page.canvas.navigation.page_name.is_empty()).then_some((page.canvas.navigation.page_name.clone(), index + 1)))
+        .collect();
     let mut retained = FIXED_STORAGE;
     for (index, scene) in scenes.iter().enumerate() {
         retained = retained.checked_add(SLIDE_METADATA).ok_or("PPTX package limit")?;
@@ -108,6 +114,8 @@ pub(crate) fn render_limited(scenes: &[Page], colors: &[Rgba; 12], options: Opti
             view,
             &mut warnings,
             remaining,
+            &page_names,
+            index + 1,
             &mut shapes::Pictures { media: &mut media, package: &mut pkg, rels: &mut slide_rels, remaining: &mut media_remaining },
         )?;
         retained = retained.checked_add(media_before - media_remaining).ok_or("PPTX package limit")?;

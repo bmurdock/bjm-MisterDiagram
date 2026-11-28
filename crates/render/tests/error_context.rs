@@ -23,10 +23,10 @@ fn assert_context(doc: &Document, labels: &[&str]) {
 fn errors_name_shape_page_document_master_style_and_layer_cells() {
     let mut d = doc();
     d.pages[0].shapes[0].sheet.cells.push(formula("PinX", "1/0"));
-    assert_context(&d, &["page 1 shape 7", "Badge", "PinX"]);
+    assert_context(&d, &["page 1 (ID 1) shape 7", "Badge", "PinX"]);
     let mut d = doc();
     d.pages[0].sheet.cells.push(formula("PageWidth", "1/0"));
-    assert_context(&d, &["page 1 pagesheet", "PageWidth"]);
+    assert_context(&d, &["page 1 (ID 1) pagesheet", "PageWidth"]);
     let mut d = doc();
     d.document_sheet.sections.push(Section {
         name: "User".into(),
@@ -34,7 +34,7 @@ fn errors_name_shape_page_document_master_style_and_layer_cells() {
         ..Default::default()
     });
     d.pages[0].sheet.cells.push(formula("PageWidth", "TheDoc!User.Fault"));
-    assert_context(&d, &["page 1 pagesheet", "document sheet", "User.Fault"]);
+    assert_context(&d, &["page 1 (ID 1) pagesheet", "document sheet", "User.Fault"]);
     let mut d = doc();
     d.masters.push(Master {
         id: 9,
@@ -48,7 +48,7 @@ fn errors_name_shape_page_document_master_style_and_layer_cells() {
         ..Default::default()
     });
     d.pages[0].shapes[0].master = Some(9);
-    assert_context(&d, &["page 1 shape 7", "Badge", "master 9 shape 2", "Source", "PinX"]);
+    assert_context(&d, &["page 1 (ID 1) shape 7", "Badge", "master 9 shape 2", "Source", "PinX"]);
     let mut d = doc();
     // Drawing style cells now recover their default in cached mode. A User cell on
     // the style sheet still tests a stopping error from that provider in both modes.
@@ -65,7 +65,7 @@ fn errors_name_shape_page_document_master_style_and_layer_cells() {
         ..Default::default()
     });
     d.pages[0].shapes[0].sheet.cells.push(formula("PinX", "Styles!Sheet.4!User.Fault"));
-    assert_context(&d, &["page 1 shape 7", "Badge", "style sheet 4", "User.Fault"]);
+    assert_context(&d, &["page 1 (ID 1) shape 7", "Badge", "style sheet 4", "User.Fault"]);
     let mut d = doc();
     d.pages[0].sheet.sections.push(Section {
         name: "Layer".into(),
@@ -73,7 +73,7 @@ fn errors_name_shape_page_document_master_style_and_layer_cells() {
         ..Default::default()
     });
     d.pages[0].shapes[0].sheet.cells.push(formula("PinX", "ThePage!Layers.Visible"));
-    assert_context(&d, &["page 1 shape 7", "Badge", "page 1 pagesheet", "Layers.Visible"]);
+    assert_context(&d, &["page 1 (ID 1) shape 7", "Badge", "page 1 (ID 1) pagesheet", "Layers.Visible"]);
 }
 
 #[test]

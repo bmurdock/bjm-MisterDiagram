@@ -8,7 +8,7 @@ use misterdiagram_geom::Affine;
 use std::fmt::Write as _;
 mod metatext;
 mod text;
-use text::text;
+use text::{escape, text};
 fn matrix(m: Affine) -> String {
     let [a, b, c, d, e, f] = m.as_coeffs();
     format!("matrix({a} {b} {c} {d} {e} {f})")
@@ -88,6 +88,50 @@ fn image(
     out.push_str(suffix);
     Ok(())
 }
+/// Emit each SVG link at its shape's position in paint order.
+/// https://www.w3.org/TR/SVG2/linking.html#Links
+fn links_at(
+    out: &mut String,
+    regions: Option<&Vec<&crate::scene::LinkRegion>>,
+    view: Affine,
+    linked_shapes: &mut std::collections::BTreeSet<(Option<u32>, u32)>,
+    output_limit: usize,
+) -> Result<(), String> {
+    let Some(regions) = regions else { return Ok(()) };
+    for region in regions {
+        let Some(href) = region.link.external_url() else { continue };
+        if !linked_shapes.insert((region.page, region.shape)) {
+            continue;
+        }
+        let bounds = view.transform_rect_bbox(region.bounds);
+        out.push_str("<a href=\"");
+        escape(out, &href);
+        out.push('\"');
+        if region.link.new_window {
+            out.push_str(" target=\"_blank\"");
+        }
+        out.push('>');
+        if !region.link.description.is_empty() {
+            out.push_str("<title>");
+            escape(out, &region.link.description);
+            out.push_str("</title>");
+        }
+        write!(
+            out,
+            "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"transparent\" pointer-events=\"all\"/>",
+            bounds.x0,
+            bounds.y0,
+            bounds.width(),
+            bounds.height()
+        )
+        .map_err(|e| e.to_string())?;
+        out.push_str("</a>");
+        if out.len() > output_limit {
+            return Err("SVG output limit".into());
+        }
+    }
+    Ok(())
+}
 pub fn render(scene: &Scene, options: Options) -> Result<String, String> {
     render_limited(scene, options, VECTOR_RASTER_PIXELS, VECTOR_OUTPUT_BYTES)
 }
@@ -129,7 +173,13 @@ pub(crate) fn render_limited(scene: &Scene, options: Options, pixels: usize, out
     let mut legacy_index = 0usize;
     let mut skip = 0usize;
     let mut record_index = 0usize;
-    for op in &scene.ops {
+    let mut link_ends = std::collections::BTreeMap::<usize, Vec<_>>::new();
+    for region in &scene.navigation.links {
+        link_ends.entry(region.ops.end).or_default().push(region);
+    }
+    let mut linked_shapes = std::collections::BTreeSet::new();
+    links_at(&mut out, link_ends.get(&0), view, &mut linked_shapes, output_limit)?;
+    for (operation_index, op) in scene.ops.iter().enumerate() {
         if let Op::MetaText(record) = op {
             if !options.text_outlines && !record.outlines_only {
                 metatext::write(&mut out, record, view, record_index, options.font_names)?;
@@ -139,12 +189,14 @@ pub(crate) fn render_limited(scene: &Scene, options: Options, pixels: usize, out
                 skip = record.outline_ops;
             }
             record_index = record_index.saturating_add(1);
+            links_at(&mut out, link_ends.get(&(operation_index + 1)), view, &mut linked_shapes, output_limit)?;
             continue;
         }
         let i = legacy_index;
         legacy_index = legacy_index.saturating_add(1);
         if skip > 0 {
             skip -= 1;
+            links_at(&mut out, link_ends.get(&(operation_index + 1)), view, &mut linked_shapes, output_limit)?;
             continue;
         }
         match op {
@@ -226,6 +278,7 @@ pub(crate) fn render_limited(scene: &Scene, options: Options, pixels: usize, out
         if out.len() > output_limit {
             return Err("SVG output limit".into());
         }
+        links_at(&mut out, link_ends.get(&(operation_index + 1)), view, &mut linked_shapes, output_limit)?;
     }
     if out.len() > output_limit {
         return Err("SVG output limit".into());
@@ -252,8 +305,30 @@ pub fn warnings(scene: &Scene, options: Options) -> Vec<String> {
             }
         }
     }
-    counts
+    let mut warnings: Vec<_> = counts
         .into_iter()
         .map(|((_, shape), count)| format!("shape {shape}: {count} metafile text records kept as outlines (symbol font or glyph indexes)"))
-        .collect()
+        .collect();
+    let mut linked_shapes = std::collections::BTreeSet::new();
+    for region in &scene.navigation.links {
+        let identity = (region.page, region.shape);
+        let supported = region.link.external_url().is_some();
+        if supported && !linked_shapes.insert(identity) {
+            if warnings.len() < 1000 {
+                warnings.push(format!(
+                    "SVG: page {} shape {} has additional hyperlinks omitted because SVG permits one actionable target per shape",
+                    scene.navigation.page_name, region.shape
+                ));
+            }
+            continue;
+        }
+        let unsupported = region.link.internal_page().is_some() || (!region.link.address.trim().is_empty() && !supported);
+        if unsupported && warnings.len() < 1000 {
+            warnings.push(format!(
+                "SVG: page {} shape {} hyperlink omitted because only safe http and https destinations are supported in a standalone SVG",
+                scene.navigation.page_name, region.shape
+            ));
+        }
+    }
+    warnings
 }

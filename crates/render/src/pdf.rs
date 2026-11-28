@@ -3,15 +3,20 @@
 //! Cluster text ranges and their test from deckcraft crates/pdf/src/{lib,tests}.rs,
 //! dd404af8b53029e80d1ff9a7ede02619fdc7ab8a, MarekSpodBiedry, MIT OR Apache-2.0.
 //! Scene paths remain vectors and glyphs remain extractable text.
+mod structure;
+
 use crate::{
     raster::{VECTOR_OUTPUT_BYTES, VECTOR_RASTER_PIXELS, VectorRasterBudget},
     scene::{Op, Options, Paint, Scene},
 };
 use krilla::{
+    destination::XyzDestination,
     geom::{PathBuilder, Point, Size, Transform},
     num::NormalizedF32,
+    outline::{Outline, OutlineNode},
     paint::{Fill, FillRule},
     surface::Surface,
+    tagging::{ContentTag, SpanTag, Tag as StructureTag, TagGroup, TagTree},
     text::{Font, GlyphId, KrillaGlyph, Tag},
 };
 use misterdiagram_geom::Affine;
@@ -44,21 +49,50 @@ fn image(surface: &mut Surface, pixels: image::RgbaImage, m: Affine) -> Result<(
     let (width, height) = pixels.dimensions();
     let size = Size::from_wh(width as f32, height as f32).ok_or("invalid PDF image dimensions")?;
     surface.push_transform(&tf(m));
+    surface.start_tagged(ContentTag::Artifact(Default::default()));
     surface.draw_image(krilla::image::Image::from_rgba8(pixels.into_raw(), width, height), size);
+    surface.end_tagged();
     surface.pop();
     Ok(())
 }
-pub fn render(scenes: &[Scene], options: Options) -> Result<Vec<u8>, String> {
-    render_limited(scenes, options, VECTOR_RASTER_PIXELS, VECTOR_OUTPUT_BYTES)
+fn embedded_font(fonts: &mut HashMap<u32, Font>, face: &misterdiagram_fonts::FontFace) -> Result<Font, String> {
+    if let std::collections::hash_map::Entry::Vacant(entry) = fonts.entry(face.id()) {
+        let coords = [(Tag::new(b"wght"), face.weight)];
+        let font = Font::new_variable(face.data().to_vec().into(), face.index(), if face.is_variable() { &coords } else { &[] })
+            .ok_or("PDF font rejected")?;
+        entry.insert(font);
+    }
+    fonts.get(&face.id()).cloned().ok_or_else(|| "missing PDF font".into())
 }
+
+pub fn render(scenes: &[Scene], options: Options) -> Result<Vec<u8>, String> {
+    render_with_warnings(scenes, options).map(|(bytes, _)| bytes)
+}
+/// Render the document and report PDF-specific omissions alongside its bytes.
+pub fn render_with_warnings(scenes: &[Scene], options: Options) -> Result<(Vec<u8>, Vec<String>), String> {
+    render_bounded(scenes, options, VECTOR_RASTER_PIXELS, VECTOR_OUTPUT_BYTES)
+}
+
+#[cfg(test)]
 pub(crate) fn render_limited(scenes: &[Scene], options: Options, pixels: usize, output_limit: usize) -> Result<Vec<u8>, String> {
+    render_bounded(scenes, options, pixels, output_limit).map(|(bytes, _)| bytes)
+}
+
+fn render_bounded(scenes: &[Scene], options: Options, pixels: usize, output_limit: usize) -> Result<(Vec<u8>, Vec<String>), String> {
     if scenes.is_empty() || scenes.len() > 4096 {
         return Err("PDF page count limit".into());
     }
     let mut pdf = krilla::Document::new();
     let mut raster_budget = VectorRasterBudget::new(pixels);
     let mut fonts: HashMap<u32, Font> = HashMap::new();
-    for scene in scenes {
+    let mut warnings = Vec::new();
+    let mut destinations = HashMap::new();
+    for (index, scene) in scenes.iter().enumerate() {
+        destinations.entry(scene.navigation.page_name.as_str()).or_insert(index);
+    }
+    let mut tree = TagTree::new();
+    let mut outline = Outline::new();
+    for (page_index, scene) in scenes.iter().enumerate() {
         let (width, height, pixel_view) = if options.fit {
             let (w, h, view) = scene.fit_canvas(options)?;
             (w * 0.75 / options.scale, h * 0.75 / options.scale, view)
@@ -79,6 +113,10 @@ pub(crate) fn render_limited(scenes: &[Scene], options: Options, pixels: usize, 
         let view = Affine::scale(72. / (96. * options.scale)) * pixel_view;
         let size = Size::from_wh(width as f32, height as f32).ok_or("PDF page size")?;
         let mut page = pdf.start_page_with(krilla::page::PageSettings::new(size));
+        let page_name = &scene.navigation.page_name;
+        let name = if page_name.is_empty() { format!("Page {}", page_index + 1) } else { page_name.clone() };
+        outline.push_child(OutlineNode::new(name, XyzDestination::new(page_index, Point::from_xy(0., 0.))));
+        let mut labels = structure::PageLabels::default();
         let mut surface = page.surface();
         for (index, op) in scene.ops.iter().enumerate() {
             if let Some(pen) = scene.pdf_strokes.get(&index) {
@@ -97,16 +135,18 @@ pub(crate) fn render_limited(scenes: &[Scene], options: Options, pixels: usize, 
                 }
                 if let Some(p) = path(&outline) {
                     surface.set_fill(Some(fill(color)));
-                    surface.draw_path(&p);
+                    structure::draw_artifact_path(&mut surface, &p);
                 }
                 continue;
             }
             match op {
-                Op::Bounds(_) | Op::MetaText(_) => {}
+                Op::Bounds(_) => {}
+                Op::MetaText(record) => labels.metafile(index, &mut surface, record, view, &mut fonts)?,
+
                 Op::TextBackground { rect, transform, color } => {
                     if let Some(p) = path(&(view * *transform * kurbo::Shape::to_path(rect, 1e-5))) {
                         surface.set_fill(Some(fill(*color)));
-                        surface.draw_path(&p);
+                        structure::draw_artifact_path(&mut surface, &p);
                     }
                 }
                 Op::Clip { path: p, even_odd } => {
@@ -119,7 +159,7 @@ pub(crate) fn render_limited(scenes: &[Scene], options: Options, pixels: usize, 
                         match paint {
                             Paint::Solid(c) => {
                                 surface.set_fill(Some(Fill { rule: if *even_odd { FillRule::EvenOdd } else { FillRule::NonZero }, ..fill(*c) }));
-                                surface.draw_path(&path);
+                                structure::draw_artifact_path(&mut surface, &path);
                             }
                             _ => {
                                 let (pixels, m) = crate::raster::pattern(paint, pattern_view, p, Some(&mut raster_budget))?;
@@ -138,13 +178,13 @@ pub(crate) fn render_limited(scenes: &[Scene], options: Options, pixels: usize, 
                 Op::HairlineMarker { path: p, color, .. } => {
                     if let Some(p) = path(&(view * p)) {
                         surface.set_fill(Some(fill(*color)));
-                        surface.draw_path(&p);
+                        structure::draw_artifact_path(&mut surface, &p);
                     }
                 }
                 Op::Stroke { path: p, stroke, color } | Op::HairlineStroke { path: p, stroke, color, .. } => {
                     if let Some(p) = path(&crate::scene::stroke_path(p, stroke, view, 72.)) {
                         surface.set_fill(Some(fill(*color)));
-                        surface.draw_path(&p);
+                        structure::draw_artifact_path(&mut surface, &p);
                     }
                 }
                 Op::Image { pixels, transform } | Op::RasterImage { pixels, transform } => {
@@ -155,9 +195,10 @@ pub(crate) fn render_limited(scenes: &[Scene], options: Options, pixels: usize, 
                     for deco in &layout.decos {
                         if let Some(path) = path(&(view * *transform * kurbo::Shape::to_path(&deco.rect, 1e-5))) {
                             surface.set_fill(Some(fill(deco.color)));
-                            surface.draw_path(&path);
+                            structure::draw_artifact_path(&mut surface, &path);
                         }
                     }
+                    let mut spans = Vec::new();
                     for run in &layout.runs {
                         let Some(&(_, x0, y0)) = run.glyphs.first() else {
                             continue;
@@ -165,18 +206,7 @@ pub(crate) fn render_limited(scenes: &[Scene], options: Options, pixels: usize, 
                         if run.size <= 0. {
                             continue;
                         }
-                        let id = run.face.id();
-                        if let std::collections::hash_map::Entry::Vacant(entry) = fonts.entry(id) {
-                            let coords = [(Tag::new(b"wght"), run.face.weight)];
-                            let font = Font::new_variable(
-                                run.face.data().to_vec().into(),
-                                run.face.index(),
-                                if run.face.is_variable() { &coords } else { &[] },
-                            )
-                            .ok_or("PDF font rejected")?;
-                            entry.insert(font);
-                        }
-                        let font = fonts.get(&id).ok_or("missing PDF font")?.clone();
+                        let font = embedded_font(&mut fonts, &run.face)?;
                         let text = &run.text;
                         let ranges = glyph_text_ranges(text, run.chars, &run.cells, run.glyphs.len());
                         let glyphs: Vec<_> = run
@@ -202,20 +232,34 @@ pub(crate) fn render_limited(scenes: &[Scene], options: Options, pixels: usize, 
                         let mut c = run.color;
                         c.a = (f64::from(c.a) * run.alpha.clamp(0., 1.)).round() as u8;
                         surface.set_fill(Some(fill(c)));
+                        let id = surface.start_tagged(ContentTag::Span(SpanTag::empty()));
                         surface.draw_glyphs(Point::from_xy(0., 0.), &glyphs, font, text, run.size as f32, false);
+                        surface.end_tagged();
+                        spans.push((run.para, run.chars.0, id));
                         surface.pop();
+                    }
+                    if !spans.is_empty() {
+                        spans.sort_by_key(|&(paragraph, start, _)| (paragraph, start));
+                        let mut label = TagGroup::new(StructureTag::P);
+                        for (_, _, id) in spans {
+                            label.push(id);
+                        }
+                        labels.push(index, (view * *transform).transform_rect_bbox(layout.inner).origin(), label);
                     }
                 }
             }
         }
         surface.finish();
+        labels.finish(&mut tree, &mut page, &scene.navigation, view, &destinations, &mut warnings);
         page.finish();
     }
+    pdf.set_outline(outline);
+    pdf.set_tag_tree(tree);
     let bytes = pdf.finish().map_err(|e| format!("PDF finish: {e:?}"))?;
     if bytes.len() > output_limit {
         return Err("PDF output limit".into());
     }
-    Ok(bytes)
+    Ok((bytes, warnings))
 }
 
 /// Byte range in `text` (the run's characters `chars`) of each of `n` glyphs, for the ToUnicode map.

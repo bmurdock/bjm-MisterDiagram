@@ -496,6 +496,19 @@ until opened or saved, and the built-in library retains `builtin:network`.
 Files found by name pass the same per-file and session memory checks as explicit
 paths. The search setting persists across document replacement.
 
+### Links and PDF navigation
+
+SVG, PDF and PowerPoint preserve supported HTTP and HTTPS shape links. PDF and
+PowerPoint can also jump to a named page included in the same export. Check
+`warnings` for destinations the selected format or page set could not retain.
+A standalone SVG represents one page.
+
+PDF page bookmarks use the drawing's page names. Visible labels have a tagged
+reading order from top to bottom, then left to right, independent of paint order.
+When a metafile contains usable Unicode, its original glyph outlines retain their
+appearance and its text is available for search. Warnings identify symbol-font or
+glyph-index records that have to remain outlines.
+
 ### Drawing crop and export margins
 
 `render`, `export`, and `file.export` accept boolean `fit` (default false) and

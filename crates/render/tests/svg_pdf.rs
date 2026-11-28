@@ -136,6 +136,7 @@ fn svg_thin_closed_stroke_matches_the_raster_pen() {
     use misterdiagram_render::scene::{Op, Scene};
     let scene = Scene {
         fit_empty: false,
+        navigation: Default::default(),
         pdf_strokes: Default::default(),
         warnings: vec![],
         ops: vec![Op::Stroke {
