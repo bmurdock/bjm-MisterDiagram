@@ -79,10 +79,16 @@ fn glob(pat: &str, s: &str) -> bool {
 pub fn run(root: &Path) -> Result<(), String> {
     let out = Command::new("git")
         .current_dir(root)
-        .args(["ls-files", "--cached", "--others", "--exclude-standard"])
+        .args(["ls-files", "-z", "--cached", "--others", "--exclude-standard"])
         .output()
         .map_err(|e| format!("git ls-files: {e}"))?;
-    let files: Vec<String> = String::from_utf8_lossy(&out.stdout).lines().filter(|l| root.join(l).exists()).map(str::to_owned).collect();
+    if !out.status.success() {
+        return Err(format!("git ls-files failed ({}): {}", out.status, String::from_utf8_lossy(&out.stderr).trim()));
+    }
+    // Line-oriented Git output can quote non-ASCII paths, making real assets
+    // look like deleted files to the existence check.
+    let inventory = std::str::from_utf8(&out.stdout).map_err(|e| format!("git ls-files returned a non-UTF-8 path: {e}"))?;
+    let files: Vec<String> = inventory.split_terminator('\0').filter(|l| root.join(l).exists()).map(str::to_owned).collect();
     let md = std::fs::read_to_string(root.join("ATTRIBUTION.md")).map_err(|e| format!("ATTRIBUTION.md: {e}"))?;
     let miss = missing(&files, &md);
     if miss.is_empty() {
@@ -96,6 +102,30 @@ pub fn run(root: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failed_git_inventory_cannot_pass_as_an_empty_inventory() {
+        let root = std::env::temp_dir().join(format!("misterdiagram-assets-{}", std::process::id()));
+        std::fs::create_dir(&root).unwrap();
+        std::fs::write(root.join("ATTRIBUTION.md"), "").unwrap();
+        // Stop discovery even when the system temp directory is inside a checkout.
+        std::fs::write(root.join(".git"), "gitdir: absent").unwrap();
+        let result = run(&root);
+        std::fs::remove_dir_all(root).unwrap();
+        assert!(result.unwrap_err().contains("git ls-files failed"));
+    }
+
+    #[test]
+    fn git_inventory_retains_unattributed_unicode_paths() {
+        let root = std::env::temp_dir().join(format!("misterdiagram-unicode-assets-{}", std::process::id()));
+        std::fs::create_dir(&root).unwrap();
+        assert!(Command::new("git").args(["init", "--quiet"]).current_dir(&root).status().unwrap().success());
+        std::fs::write(root.join("ATTRIBUTION.md"), "").unwrap();
+        std::fs::write(root.join("図.png"), []).unwrap();
+        let result = run(&root);
+        std::fs::remove_dir_all(root).unwrap();
+        assert!(result.unwrap_err().contains("図.png"));
+    }
 
     #[test]
     fn unicode_asset_glob_does_not_panic() {
