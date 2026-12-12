@@ -91,6 +91,21 @@ fn huge_label_can_be_discovered_and_invalid_cursors_are_rejected() {
 }
 
 #[test]
+fn sparse_ids_resume_at_the_next_matching_shape() {
+    let mut s = Headless::new();
+    for text in ["keep first", "deleted", "skip", "keep last"] {
+        s.session.execute("shape.draw.rect", &json!({"x":1,"y":1,"width":2,"height":1,"text":text})).unwrap();
+    }
+    s.session.execute("shape.delete", &json!({"id":2})).unwrap();
+    let first = inspect(&mut s, &json!({"find":"keep","limit":1}));
+    assert_eq!(first["pages"][0]["shapes"][0]["id"], 1);
+    assert!(first["next_cursor"].is_string());
+    let last = inspect(&mut s, &json!({"find":"keep","limit":1,"cursor":first["next_cursor"]}));
+    assert_eq!(last["pages"][0]["shapes"][0]["id"], 4);
+    assert!(last.get("next_cursor").is_none());
+}
+
+#[test]
 fn targeted_walk_preserves_requested_order_and_groups_duplicate_links_once() {
     let mut s = Headless::new();
     rect(&mut s);

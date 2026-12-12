@@ -669,6 +669,12 @@ impl<'a> Evaluator<'a> {
     pub fn scopes(&self) -> impl Iterator<Item = Scope> + '_ {
         self.sheets.keys().copied()
     }
+    /// Page-local shape IDs in ascending order, including descendants. Start
+    /// at the first ID at or above `first` without scanning earlier pages.
+    pub fn page_shape_ids(&self, page: u32, first: u32) -> impl Iterator<Item = u32> + '_ {
+        let key = |shape| Scope::PageShape { page, shape };
+        self.shapes.range(key(first)..=key(u32::MAX)).map(|(_, shape)| shape.id)
+    }
     pub fn sheet(&self, scope: Scope) -> Option<&'a Sheet> {
         self.sheets.get(&scope).copied()
     }

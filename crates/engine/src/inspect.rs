@@ -4,7 +4,6 @@ use misterdiagram_geom::Rect;
 use misterdiagram_model::Connect;
 use misterdiagram_vsdx::evaluate::{Evaluator, Scope};
 use serde_json::{Map, Value, json};
-use std::collections::BTreeMap;
 
 mod commands;
 mod outline;
@@ -226,30 +225,6 @@ fn matches_find(e: &mut Evaluator<'_>, scope: Scope, find: Option<&str>) -> Resu
     Ok(e.shape(scope).is_some_and(|shape| folded(&shape.name_u).contains(find))
         || folded(&e.text_body(scope).map_err(operation)?.text()).contains(find))
 }
-// Index once per request so inspecting many empty pages does not repeatedly scan the whole document.
-fn selected_scopes(e: &Evaluator<'_>, page_id: Option<u32>, ids: Option<&[u32]>) -> Result<BTreeMap<u32, Vec<Scope>>> {
-    let mut scopes = BTreeMap::<u32, Vec<Scope>>::new();
-    if let Some(ids) = ids {
-        let page = page_id.ok_or_else(|| operation("ids requires page"))?;
-        let selected = scopes.entry(page).or_default();
-        for &shape in ids {
-            let scope = Scope::PageShape { page, shape };
-            if e.shape(scope).is_none() {
-                return Err(operation(format!("shape not found: {shape}")));
-            }
-            selected.push(scope);
-        }
-    } else {
-        for scope in e.scopes() {
-            if let Scope::PageShape { page, .. } = scope
-                && page_id.is_none_or(|id| id == page)
-            {
-                scopes.entry(page).or_default().push(scope);
-            }
-        }
-    }
-    Ok(scopes)
-}
 fn round4(n: f64) -> f64 {
     (n * 10000.).round() / 10000.
 }
@@ -302,10 +277,17 @@ pub(crate) fn document(s: &mut Session, p: &Value) -> Result<Value> {
     let themes = misterdiagram_theme::Themes::from_document(&s.document).map_err(operation)?;
     let mut e = Evaluator::new(&s.document).map_err(operation)?.with_theme_host(&themes).with_text_host(&misterdiagram_text::Host);
     e = e.with_cached_fallback();
-    let page_id = page_filter.and_then(|i| s.document.pages.get(i)).map(|page| page.id);
-    let mut scopes = selected_scopes(&e, page_id, ids.as_deref())?;
+    // Validate the complete request even if the first response is paginated.
+    if let Some(ids) = &ids {
+        let page = page_filter.and_then(|i| s.document.pages.get(i)).ok_or_else(|| operation("ids requires page"))?.id;
+        for &shape in ids {
+            if e.shape(Scope::PageShape { page, shape }).is_none() {
+                return Err(operation(format!("shape not found: {shape}")));
+            }
+        }
+    }
     if filter.has("outline") {
-        return outline::document(s, p, &mut e, &filter, page_filter, scopes, find.as_deref());
+        return outline::document(s, p, &mut e, &filter, page_filter, ids.as_deref(), find.as_deref());
     }
     let mut budget = Budget(64 * 1024);
     let mut pages = Vec::new();
@@ -314,7 +296,16 @@ pub(crate) fn document(s: &mut Session, p: &Value) -> Result<Value> {
             continue;
         }
         let mut shapes = Vec::new();
-        for scope in scopes.remove(&page.id).unwrap_or_default() {
+        let page_ids;
+        let ids = match &ids {
+            Some(ids) => ids,
+            None => {
+                page_ids = e.page_shape_ids(page.id, 0).collect::<Vec<_>>();
+                &page_ids
+            }
+        };
+        for &shape in ids {
+            let scope = Scope::PageShape { page: page.id, shape };
             if !matches_find(&mut e, scope, find.as_deref())? {
                 continue;
             }

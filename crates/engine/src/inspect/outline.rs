@@ -14,6 +14,7 @@ struct Cursor {
 impl Cursor {
     fn read(s: &Session, params: &Value) -> Result<Self> {
         let mut hash = DefaultHasher::new();
+        "outline-by-id".hash(&mut hash);
         s.revision.hash(&mut hash);
         for key in ["page", "ids", "find", "cells"] {
             params.get(key).hash(&mut hash);
@@ -246,7 +247,7 @@ pub(super) fn document(
     e: &mut Evaluator<'_>,
     filter: &Filter,
     page_filter: Option<usize>,
-    mut page_scopes: BTreeMap<u32, Vec<Scope>>,
+    ids: Option<&[u32]>,
     find: Option<&str>,
 ) -> Result<Value> {
     let cursor = Cursor::read(s, p)?;
@@ -266,37 +267,46 @@ pub(super) fn document(
             continue;
         }
         let header = json!({"page":ordinal+1,"id":page.id,"name":page.name,"links":[],"shapes":[]});
-        let scopes = page_scopes.remove(&page.id).unwrap_or_default();
+        // A requested list can repeat IDs, so it resumes by position. For a
+        // page walk the cursor holds the next shape ID in the evaluator index.
         let offset = if ordinal == cursor.page { cursor.offset } else { 0 };
-        if offset > 0 && offset >= scopes.len() {
+        let start = u32::try_from(offset).map_err(|_| operation("invalid outline cursor offset"))?;
+        let mut linked = BTreeSet::new();
+        if let Some(ids) = ids {
+            if offset >= ids.len() {
+                return Err(operation("invalid outline cursor offset"));
+            }
+            linked.extend(&ids[..offset]);
+        } else if start != 0 && e.shape(Scope::PageShape { page: page.id, shape: start }).is_none() {
             return Err(operation("invalid outline cursor offset"));
         }
         let links = endpoints(page);
-        let mut linked = BTreeSet::new();
-        if p.get("ids").is_some() {
-            for scope in scopes.iter().take(offset) {
-                if let Scope::PageShape { shape, .. } = scope {
-                    linked.insert(*shape);
-                }
-            }
-        }
         let mut matched = false;
-        for (i, scope) in scopes.into_iter().enumerate().skip(offset) {
+        let mut next = Some(start);
+        while let Some(position) = next {
+            let (i, shape) = if let Some(ids) = ids {
+                let Some(&id) = ids.get(position as usize) else { break };
+                (position, id)
+            } else {
+                let Some(id) = e.page_shape_ids(page.id, position).next() else { break };
+                (id, id)
+            };
+            next = i.checked_add(1);
+            let scope = Scope::PageShape { page: page.id, shape };
             if !matches_find(e, scope, find)? {
                 continue;
             }
             matched = true;
             if output.remaining == 0 {
-                return output.finish(Some(cursor.at(ordinal, i)));
+                return output.finish(Some(cursor.at(ordinal, i as usize)));
             }
-            let Scope::PageShape { shape, .. } = scope else { return Err(operation("outline shape missing")) };
             let link = links.get(&shape).filter(|_| linked.insert(shape)).map(|ends| link(shape, ends));
             let mut row = row(e, scope, filter)?;
             if index == s.selection.page && output.selected.contains(&shape) {
                 row["selected"] = json!(true);
             }
             if !output.push(&header, Some(row), link.as_ref())? {
-                return output.finish(Some(cursor.at(ordinal, i)));
+                return output.finish(Some(cursor.at(ordinal, i as usize)));
             }
         }
         if !matched && !output.push(&header, None, None)? {
