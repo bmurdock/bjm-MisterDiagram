@@ -107,32 +107,61 @@ pub(crate) fn blank_document(metric: bool) -> misterdiagram_model::Document {
     }
     document
 }
-/// Newly authored RGB literals receive the custom palette entries Visio writes.
-/// This runs only after an edit, never merely while opening an existing file.
+/// Literal custom RGB values are assigned in sorted order on first save.
 /// https://learn.microsoft.com/en-us/office/client-developer/visio/colors-element-visiodocument_type-complextypevisio-xml
-pub(crate) fn update_palette(doc: &mut misterdiagram_model::Document) -> Result<()> {
-    let mut colors = std::collections::BTreeSet::new();
-    let mut cells = 0usize;
-    let mut collect = |sheet: &misterdiagram_model::Sheet| -> Result<()> {
+#[derive(Default)]
+pub(crate) struct PaletteAdditions {
+    colors: std::collections::BTreeSet<u32>,
+    cells: usize,
+}
+impl PaletteAdditions {
+    fn rgb(value: &str) -> Option<u32> {
+        let digits = value.strip_prefix('#')?;
+        if digits.len() != 6 || !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
+        u32::from_str_radix(digits, 16).ok()
+    }
+
+    pub(crate) fn collect(&mut self, sheet: &misterdiagram_model::Sheet) -> Result<()> {
         for cell in sheet.cells.iter().chain(sheet.sections.iter().flat_map(|s| s.cells.iter().chain(s.rows.iter().flat_map(|r| &r.cells)))) {
-            cells += 1;
-            if cells > 2_000_000 {
+            self.cells += 1;
+            if self.cells > 2_000_000 {
                 return Err(operation("palette cell traversal limit"));
             }
-            if let Some(value) =
-                cell.value.as_deref().filter(|v| v.len() == 7 && v.starts_with('#') && v.bytes().skip(1).all(|b| b.is_ascii_hexdigit()))
-            {
-                colors.insert(value.to_ascii_uppercase());
-                if colors.len() > 65536 {
+            if let Some(color) = cell.value.as_deref().and_then(Self::rgb) {
+                self.colors.insert(color);
+                if self.colors.len() > 65536 {
                     return Err(operation("palette count limit"));
                 }
             }
         }
         Ok(())
-    };
-    collect(&doc.document_sheet)?;
+    }
+
+    pub(crate) fn apply(mut self, doc: &mut misterdiagram_model::Document) -> Result<()> {
+        if self.colors.is_empty() {
+            return Ok(());
+        }
+        // Subtract existing entries once, including mixed-case imported literals.
+        for rgb in doc.colors.values().filter_map(|s| Self::rgb(s)) {
+            self.colors.remove(&rgb);
+        }
+        let mut last = doc.colors.last_key_value().map_or(23, |(&index, _)| index);
+        for color in self.colors {
+            last = last.checked_add(1).filter(|v| *v < 65536).ok_or_else(|| operation("palette count limit"))?;
+            doc.colors.insert(last, format!("#{color:06X}"));
+        }
+        Ok(())
+    }
+}
+
+/// Update only after an edit, never merely while opening an existing file.
+pub(crate) fn update_palette(doc: &mut misterdiagram_model::Document) -> Result<()> {
+    let mut additions = PaletteAdditions::default();
+    additions.collect(&doc.document_sheet)?;
     for page in &doc.pages {
-        collect(&page.sheet)?;
+        additions.collect(&page.sheet)?;
     }
     let mut pending = doc.pages.iter().flat_map(|p| &p.shapes).map(|s| (s, 0)).collect::<Vec<_>>();
     let mut count = 0usize;
@@ -141,24 +170,10 @@ pub(crate) fn update_palette(doc: &mut misterdiagram_model::Document) -> Result<
         if count > 100000 || depth > 128 {
             return Err(operation("palette shape traversal limit"));
         }
-        collect(&shape.sheet)?;
+        additions.collect(&shape.sheet)?;
         pending.extend(shape.shapes.iter().map(|s| (s, depth + 1)));
     }
-    for color in colors {
-        if !doc.colors.values().any(|v| v.eq_ignore_ascii_case(&color)) {
-            let index = doc
-                .colors
-                .keys()
-                .copied()
-                .max()
-                .unwrap_or(23)
-                .checked_add(1)
-                .filter(|v| *v < 65536)
-                .ok_or_else(|| operation("palette count limit"))?;
-            doc.colors.insert(index, color);
-        }
-    }
-    Ok(())
+    additions.apply(doc)
 }
 /// Create an empty drawing, corresponding to Documents.Add("").
 /// https://learn.microsoft.com/en-us/office/vba/api/visio.documents.add
@@ -414,6 +429,30 @@ mod tests {
     use super::*;
     #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn palette_preserves_existing_slots_and_assigns_unique_rgb_in_order() {
+        let mut doc = blank_document(false);
+        doc.colors = [(27, "#aa00B1".into()), (39, "#FFFFFF".into())].into();
+        let mut sheet = misterdiagram_model::Sheet::default();
+        for value in ["#AA00b1", "#deaDBe", "#00000a", "#DEADBE", "#+00001", "red"] {
+            sheet.cells.push(crate::edit::cell("Color", value, None));
+        }
+        let mut additions = PaletteAdditions::default();
+        additions.collect(&sheet).unwrap();
+        additions.apply(&mut doc).unwrap();
+        assert_eq!(doc.colors.len(), 4);
+        assert_eq!(doc.colors[&27], "#aa00B1");
+        assert_eq!(doc.colors[&40], "#00000A");
+        assert_eq!(doc.colors[&41], "#DEADBE");
+        doc.colors.insert(65535, "#112233".into());
+        let mut full = PaletteAdditions::default();
+        full.collect(&sheet).unwrap();
+        full.apply(&mut doc).unwrap();
+        let mut excess = PaletteAdditions::default();
+        excess.collect(&misterdiagram_model::Sheet { cells: vec![crate::edit::cell("Color", "#010203", None)], ..Default::default() }).unwrap();
+        assert!(excess.apply(&mut doc).is_err());
+    }
 
     #[cfg(unix)]
     #[test]
