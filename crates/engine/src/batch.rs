@@ -1,7 +1,61 @@
 //! Atomic session batches retain every strict write/re-import boundary.
 use crate::{Result, Session, operation, params_size};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+
+// Only the numeric ID is public. Keep the stable page ID across page reorders,
+// and retire the binding before a later command can recycle its shape ID.
+#[derive(serde::Serialize)]
+#[serde(transparent)]
+struct Reference {
+    id: u32,
+    #[serde(skip)]
+    page: Option<u32>,
+}
+
+fn retire_references(references: &mut BTreeMap<String, Reference>, session: &Session, command: Option<&str>, page: Option<u32>, result: &Value) {
+    if references.is_empty() {
+        return;
+    }
+    match command {
+        Some("file.open" | "file.new") => {}
+        // History navigation can replace the entire document with another
+        // containing the same numeric page and shape IDs.
+        Some("edit.undo" | "edit.redo") if result["changed"] == true => {}
+        Some("page.delete") => {
+            for reference in references.values_mut().filter(|r| r.page == page) {
+                reference.page = None;
+            }
+            return;
+        }
+        Some("shape.delete" | "shape.ungroup") => {
+            // A deleted group also removes its descendants. Ungrouping keeps them.
+            let Some(current) = session.document.pages.iter().find(|p| Some(p.id) == page) else { return };
+            // Bound the lookup set by the number of aliases, even on a large page.
+            let mut missing = references.values().filter(|r| r.page == page).map(|r| r.id).collect::<BTreeSet<_>>();
+            if missing.is_empty() {
+                return;
+            }
+            let mut pending = current.shapes.iter().collect::<Vec<_>>();
+            while let Some(shape) = pending.pop() {
+                missing.remove(&shape.id);
+                if missing.is_empty() {
+                    return;
+                }
+                pending.extend(shape.shapes.iter());
+            }
+            for reference in references.values_mut().filter(|r| r.page == page && missing.contains(&r.id)) {
+                reference.page = None;
+            }
+            return;
+        }
+        _ => return,
+    }
+    for reference in references.values_mut() {
+        reference.page = None;
+    }
+}
+
 // References are command-surface state only, never document cells or metadata.
 fn reference_name(item: &Value) -> Result<Option<&str>> {
     item.get("as")
@@ -14,7 +68,7 @@ fn reference_name(item: &Value) -> Result<Option<&str>> {
         })
         .transpose()
 }
-fn resolve(value: &mut Value, shape_id: bool, references: &BTreeMap<String, Value>, depth: usize) -> Result<()> {
+fn resolve(value: &mut Value, shape_id: bool, references: &BTreeMap<String, Reference>, page: Option<u32>, depth: usize) -> Result<()> {
     if depth > 64 {
         return Err(operation("batch reference nesting limit"));
     }
@@ -22,7 +76,14 @@ fn resolve(value: &mut Value, shape_id: bool, references: &BTreeMap<String, Valu
         Value::String(text) => {
             if shape_id {
                 if let Some(name) = text.strip_prefix('$') {
-                    *value = references.get(name).cloned().ok_or_else(|| operation(format!("unknown batch reference ${name}")))?;
+                    let reference = references.get(name).ok_or_else(|| operation(format!("unknown batch reference ${name}")))?;
+                    if reference.page.is_none() {
+                        return Err(operation(format!("batch reference ${name} does not identify a live shape")));
+                    }
+                    if reference.page != page {
+                        return Err(operation(format!("batch reference ${name} belongs to another page; supply its page ordinal")));
+                    }
+                    *value = Value::from(reference.id);
                 }
             } else if let Some(literal) = text.strip_prefix("$$") {
                 *text = format!("${literal}");
@@ -30,13 +91,13 @@ fn resolve(value: &mut Value, shape_id: bool, references: &BTreeMap<String, Valu
         }
         Value::Array(items) => {
             for item in items {
-                resolve(item, shape_id, references, depth + 1)?;
+                resolve(item, shape_id, references, page, depth + 1)?;
             }
         }
         Value::Object(items) => {
             for (key, item) in items {
                 let is_id = matches!(key.as_str(), "id" | "source" | "target" | "root" | "hub" | "from" | "to" | "ids" | "spokes" | "edges");
-                resolve(item, is_id, references, depth + 1)?;
+                resolve(item, is_id, references, page, depth + 1)?;
             }
         }
         _ => {}
@@ -94,10 +155,13 @@ impl Session {
                     return Err(operation("duplicate batch reference name"));
                 }
                 let mut params = item.get("params").cloned().unwrap_or_else(|| json!({}));
-                resolve(&mut params, false, &references, 0)?;
+                let args = if command == "engine.execute" { &params["params"] } else { &params };
+                let page = crate::edit::page_index(&candidate, args).ok().and_then(|i| candidate.document.pages.get(i)).map(|p| p.id);
+                resolve(&mut params, false, &references, page, 0)?;
                 candidate.read_reservations = reservations.clone();
                 candidate.stencil_reservations = self.retained_stencils();
                 let result = candidate.execute(command, &params)?;
+                retire_references(&mut references, &candidate, target, page, &result);
                 #[cfg(any(test, feature = "test-panic-injection"))]
                 if index == 1 {
                     crate::guard::inject("batch-orchestration");
@@ -105,9 +169,11 @@ impl Session {
                 if let Some(name) = alias {
                     let id = result
                         .get("id")
-                        .filter(|v| v.as_u64().is_some_and(|id| id <= u64::from(u32::MAX)))
+                        .and_then(Value::as_u64)
+                        .and_then(|n| u32::try_from(n).ok())
                         .ok_or_else(|| operation("named batch command did not return an id"))?;
-                    references.insert(name.to_owned(), id.clone());
+                    let page = if target == Some("page.add") { None } else { page };
+                    references.insert(name.to_owned(), Reference { id, page });
                 }
                 output_bytes = output_bytes.saturating_add(serde_json::to_vec(&result).map_err(operation)?.len());
                 if output_bytes > 1024 * 1024 {

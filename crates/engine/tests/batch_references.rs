@@ -5,6 +5,71 @@ fn run(s: &mut Session, command: &str, params: Value) -> Value {
     s.execute(command, &params).unwrap()
 }
 #[test]
+fn stale_or_cross_page_aliases_never_edit_a_reused_id() {
+    let mut s = Session::new();
+    let draw = json!({"command":"shape.draw.rect","params":{"x":1,"y":1,"width":2,"height":1}});
+    let mut named = draw.clone();
+    named["as"] = json!("first");
+    let label = json!({"command":"shape.text","params":{"id":"$first","text":"Wrong box"}});
+    let add_page = json!({"command":"page.add","params":{"name":"Other"}});
+    let before = s.document().clone();
+    for change in [
+        add_page.clone(),
+        json!({"command":"shape.delete","params":{"id":"$first"}}),
+        json!({"command":"engine.execute","params":{"command":"file.new","params":{"discard":true}}}),
+        json!({"command":"edit.undo"}),
+    ] {
+        let failure = s.execute_batch(&json!({"commands":[named,change,draw,label]})).unwrap_err();
+        assert!(failure.to_string().contains("index 3"), "{failure}");
+        assert_eq!(s.document(), &before);
+        assert!(s.journal().is_empty());
+    }
+    let result = s
+        .execute_batch(&json!({"commands":[named,add_page,draw,
+            {"command":"page.reorder","params":{"page":1,"index":2}},
+            {"command":"engine.execute","params":{"command":"shape.text","params":{"page":2,"id":"$first","text":"Right box"}}}
+        ]}))
+        .unwrap();
+    assert_eq!(result["references"]["first"], 1);
+    let inspected = run(&mut s, "shape.inspect", json!({"page":2,"id":1,"sections":["text"]}));
+    assert_eq!(inspected["text"].as_str().unwrap().trim_end(), "Right box");
+}
+
+#[test]
+fn group_and_page_deletion_retire_references_before_id_reuse() {
+    let draw = json!({"command":"shape.draw.rect","params":{"x":1,"y":1,"width":1,"height":1}});
+    let mut child = draw.clone();
+    child["as"] = json!("child");
+    let add_page = json!({"command":"page.add","params":{"name":"Other"}});
+    let label = json!({"command":"shape.text","params":{"id":"$child","text":"Wrong box"}});
+    for commands in [
+        json!([child,draw,{"command":"shape.group","as":"group","params":{"ids":["$child",2]}},
+            {"command":"shape.delete","params":{"id":"$group"}},draw,label]),
+        json!([add_page,child,{"command":"page.delete","params":{"page":2}},add_page,draw,label]),
+        json!([{"command":"page.add","as":"child","params":{"name":"Other"}},draw,label]),
+    ] {
+        let mut s = Session::new();
+        let before = s.document().clone();
+        let error = s.execute_batch(&json!({"commands":commands})).unwrap_err();
+        assert!(error.to_string().contains("does not identify a live shape"), "{error}");
+        assert_eq!(s.document(), &before);
+    }
+}
+
+#[test]
+fn selection_uses_its_own_page_for_master_creation_and_deletion() {
+    let mut s = Session::new();
+    let rect = json!({"x":1,"y":1,"width":2,"height":1});
+    run(&mut s, "shape.draw.rect", rect.clone());
+    run(&mut s, "page.add", json!({"name":"Other"}));
+    run(&mut s, "shape.draw.rect", rect);
+    let selected = s.selection().clone();
+    assert!(s.execute("master.new_from_shape", &json!({"name":"Wrong page","page":1})).is_err());
+    run(&mut s, "shape.delete", json!({"page":1,"id":1}));
+    assert_eq!(s.selection(), &selected);
+    run(&mut s, "master.new_from_shape", json!({"name":"Selected shape"}));
+}
+#[test]
 fn names_resolve_in_order_in_scalar_array_and_nested_edge_ids() {
     let mut s = Session::new();
     run(&mut s, "shape.draw.rect", json!({"x":9,"y":9,"width":1,"height":1}));

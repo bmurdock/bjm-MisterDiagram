@@ -113,8 +113,13 @@ digits, underscores, periods or hyphens, are case-sensitive and resolve in order
 Any successful command returning an `id` can be named, including grouped master
 drops. The result includes `references`, a name-to-ID object, alongside `results`.
 Unknown names, duplicates and naming a command without an ID fail the whole batch
-with the item index. References are local to one batch. Text is literal except
-that a leading `$$` loses one `$`, so `$$cost` produces `$cost`; `$cedar` in a text
+with the item index. References are local to one batch. A shape reference belongs
+to its original page. After switching or reordering pages, supply that page's
+current ordinal when needed. Deleting a shape or page invalidates references
+to it and its descendants, even if an ID is reused. Replacing the document or
+successfully moving through undo/redo history invalidates all earlier shape
+references. A named page ID appears in the result but cannot stand in for a shape.
+Text is literal except that a leading `$$` loses one `$`, so `$$cost` produces `$cost`; `$cedar` in a text
 parameter remains text. Nested batches are rejected; combine their command lists
 into one batch. The engine command `engine.batch` exposes the same contract.
 

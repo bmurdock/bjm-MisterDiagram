@@ -553,6 +553,9 @@ pub(crate) fn drop_master(s: &mut Session, p: &Value) -> Result<Value> {
 pub(crate) fn new_from_shape(s: &mut Session, p: &Value) -> Result<Value> {
     let selected;
     let p = if p.get("id").is_none() {
+        if page_index(s, p)? != s.selection.page {
+            return Err(operation("selection belongs to another page; supply a shape id for the requested page"));
+        }
         if s.selection.shapes.len() != 1 {
             return Err(operation("select exactly one shape or supply id"));
         }
