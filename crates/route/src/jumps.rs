@@ -23,9 +23,73 @@ struct Connector {
     factors: [f64; 2],
     directions: [f64; 2],
     order: usize,
-    had_jumps: bool,
+    jump_centers: Vec<(Point, usize)>,
     inherited_zero: [[bool; 2]; 2],
 }
+
+#[derive(Default)]
+struct GeometryRow {
+    kind: String,
+    point: Point,
+    arc: f64,
+    generated_polyline: bool,
+    authored: bool,
+}
+
+fn close(a: f64, b: f64) -> bool {
+    (a - b).abs() <= 1e-9_f64.max(a.abs().max(b.abs()) * 1e-9)
+}
+
+// Only collapse the straight, forward-running pattern emitted by decorate.
+// A saved semicircle can predate the current page's jump radius. Its chord
+// and sagitta must agree, and the original crossing is checked separately.
+fn decoration(rows: &[GeometryRow], position: usize, factors: [f64; 2]) -> Option<(Point, usize)> {
+    let [prior, before, jump, next] = rows.get(position.checked_sub(2)?..=position + 1)? else { return None };
+    if before.kind != "LineTo" || next.kind != "LineTo" || before.authored || jump.authored || next.authored {
+        return None;
+    }
+    let delta = jump.point - before.point;
+    let axis = if delta.y.abs() < 1e-9 {
+        0
+    } else if delta.x.abs() < 1e-9 {
+        1
+    } else {
+        return None;
+    };
+    for step in [before.point - prior.point, next.point - jump.point] {
+        if step.dot(delta) <= 0. || (if axis == 0 { step.y } else { step.x }).abs() >= 1e-9 {
+            return None;
+        }
+    }
+    let radius = match jump.kind.as_str() {
+        "ArcTo" => jump.arc.abs(),
+        "MoveTo" => factors[axis],
+        "PolylineTo" if jump.generated_polyline => factors[axis],
+        _ => return None,
+    };
+    (radius > 0. && close(radius * 2., delta.hypot())).then_some((before.point + delta * 0.5, axis))
+}
+
+// An arc, gap or polyline alone is not evidence of a jump. Every candidate
+// must straddle a real perpendicular crossing on this page before the edit.
+// Charge the extra search separately from the retained route-point limit.
+fn confirmed_jumps(c: &Connector, previous: &[Connector], work: &mut usize) -> Result<bool, String> {
+    'center: for &(center, axis) in &c.jump_centers {
+        for other in previous.iter().filter(|o| o.page == c.page && o.id != c.id && o.code != 4.) {
+            *work = work.checked_sub(other.points.len()).ok_or("jump intersection work limit")?;
+            for pair in other.points.windows(2) {
+                let [a, b] = pair else { continue };
+                let aligned = if axis == 0 { close(a.x, center.x) && close(b.x, center.x) } else { close(a.y, center.y) && close(b.y, center.y) };
+                if aligned && (center - *a).dot(center - *b) < -1e-12 {
+                    continue 'center;
+                }
+            }
+        }
+        return Ok(false);
+    }
+    Ok(true)
+}
+
 fn row(index: u32, kind: &str, p: Point, a: Option<misterdiagram_model::Cell>) -> Row {
     let mut cells = vec![cell("X", p.x, None), cell("Y", p.y, None)];
     if let Some(a) = a {
@@ -68,6 +132,7 @@ pub(crate) fn apply(
         return decorate(doc, &connectors, routed);
     }
     let previous = collect(before, None, &pages, stored)?;
+    let mut confirmation_work = 2_000 * 2_000;
     let mut recipients = routed.clone();
     for c in &connectors {
         if touched.contains(&(c.page, c.id)) {
@@ -75,7 +140,7 @@ pub(crate) fn apply(
         }
         let old = previous.iter().find(|o| o.page == c.page && o.id == c.id);
         let old_crossings = old.map(|c| crossing_signature(c, &previous, touched)).unwrap_or_default();
-        if old_crossings != crossing_signature(c, &connectors, touched) {
+        if old_crossings != crossing_signature(c, &connectors, touched) && confirmed_jumps(c, &previous, &mut confirmation_work)? {
             recipients.insert((c.page, c.id));
         }
     }
@@ -98,14 +163,8 @@ fn collect(
     for (index, page_id) in pages {
         let Some(page) = doc.pages.iter().find(|p| p.id == *page_id) else { continue };
         let ps = Scope::Page(page.id);
-        let ids = e
-            .scopes()
-            .filter_map(|s| match s {
-                Scope::PageShape { page: p, shape } if p == page.id => Some(shape),
-                _ => None,
-            })
-            .collect::<BTreeSet<_>>();
-        for id in ids {
+        let ids = e.page_shape_ids(page.id, 0).collect::<Vec<_>>();
+        'connector: for id in ids {
             let scope = Scope::PageShape { page: page.id, shape: id };
             if number(&mut e, scope, "ObjType", 0.) != 2. {
                 continue;
@@ -113,37 +172,6 @@ fn collect(
             let transform = e.shape_to_page(scope).map_err(|v| v.to_string())?;
             if !transform.determinant().is_finite() || transform.determinant().abs() < 1e-15 {
                 return Err("jump transform limit".into());
-            }
-            let mut rows = BTreeMap::new();
-            for n in e.resolved_named_cells(scope) {
-                if n.section.is_some_and(|s| s.name == "Geometry" && s.index.unwrap_or(0) == 0)
-                    && n.cell.name == "X"
-                    && let Some(r) = n.row.filter(|r| !r.deleted)
-                {
-                    rows.insert(r.index.unwrap_or(0), r.row_type.clone().unwrap_or_else(|| "LineTo".into()));
-                }
-            }
-            if rows.len() > 16384 {
-                return Err("jump row limit".into());
-            }
-            let mut points = Vec::new();
-            let mut had_jumps = false;
-            for (ix, kind) in rows {
-                if kind == "ArcTo" || kind == "PolylineTo" || kind == "MoveTo" && !points.is_empty() {
-                    had_jumps = true;
-                    points.pop();
-                    continue;
-                }
-                let p = Point::new(number(&mut e, scope, &format!("Geometry1.X{ix}"), 0.), number(&mut e, scope, &format!("Geometry1.Y{ix}"), 0.));
-                let p = transform * p;
-                if !p.x.is_finite() || !p.y.is_finite() || p.x.abs() > 1e6 || p.y.abs() > 1e6 {
-                    return Err("jump coordinate limit".into());
-                }
-                points.push(p);
-            }
-            segments = segments.checked_add(points.len()).ok_or("jump segment count")?;
-            if segments > 2000 {
-                return Err("jump intersection work limit".into());
             }
             let style = number(&mut e, scope, "ConLineJumpStyle", 0.);
             let style = if style == 0. { number(&mut e, ps, "LineJumpStyle", 0.) } else { style };
@@ -153,6 +181,60 @@ fn collect(
             ];
             if factors.iter().any(|v| !v.is_finite() || *v < 0. || *v > 1e4) {
                 return Err("jump factor limit".into());
+            }
+            let mut rows = BTreeMap::new();
+            for n in e.resolved_named_cells(scope) {
+                if n.section.is_some_and(|s| s.name == "Geometry" && s.index.unwrap_or(0) == 0)
+                    && let Some(r) = n.row.filter(|r| !r.deleted)
+                {
+                    let row = rows
+                        .entry(r.index.unwrap_or(0))
+                        .or_insert_with(|| GeometryRow { kind: r.row_type.clone().unwrap_or_else(|| "LineTo".into()), ..Default::default() });
+                    if n.cell.name == "A"
+                        && row.kind == "PolylineTo"
+                        && n.cell.units.as_deref() == Some("POLYLINE")
+                        && n.cell.formula.as_deref().is_some_and(|f| f.starts_with("POLYLINE(0, 0, ") && f.ends_with(')'))
+                    {
+                        row.generated_polyline = true;
+                    } else if n.cell.formula.is_some() {
+                        row.authored = true;
+                    }
+                }
+            }
+            if rows.len() > 16384 {
+                return Err("jump row limit".into());
+            }
+            let mut geometry = Vec::with_capacity(rows.len());
+            for (ix, mut row) in rows {
+                let p = Point::new(number(&mut e, scope, &format!("Geometry1.X{ix}"), 0.), number(&mut e, scope, &format!("Geometry1.Y{ix}"), 0.));
+                row.point = transform * p;
+                if !row.point.x.is_finite() || !row.point.y.is_finite() || row.point.x.abs() > 1e6 || row.point.y.abs() > 1e6 {
+                    return Err("jump coordinate limit".into());
+                }
+                if row.kind == "ArcTo" {
+                    row.arc = number(&mut e, scope, &format!("Geometry1.A{ix}"), 0.);
+                }
+                geometry.push(row);
+            }
+            let mut points = Vec::new();
+            let mut jump_centers = Vec::new();
+            for (position, row) in geometry.iter().enumerate() {
+                match row.kind.as_str() {
+                    "MoveTo" if position == 0 => points.push(row.point),
+                    "LineTo" if !points.is_empty() => points.push(row.point),
+                    _ => {
+                        let Some(center) = decoration(&geometry, position, factors) else { continue 'connector };
+                        jump_centers.push(center);
+                        points.pop();
+                    }
+                }
+            }
+            if points.len() < 2 {
+                continue;
+            }
+            segments = segments.checked_add(points.len()).ok_or("jump segment count")?;
+            if segments > 2000 {
+                return Err("jump intersection work limit".into());
             }
             let directions = [("ConLineJumpDirX", "PageLineJumpDirX"), ("ConLineJumpDirY", "PageLineJumpDirY")].map(|(local, page)| {
                 let v = number(&mut e, scope, local, 0.);
@@ -170,7 +252,7 @@ fn collect(
                 style,
                 factors,
                 directions,
-                had_jumps,
+                jump_centers,
                 inherited_zero: crate::orthogonal::inherited_zero(&e, scope),
                 order: page.shapes.iter().position(|s| s.id == id).unwrap_or(0),
             });
@@ -288,7 +370,7 @@ fn decorate(doc: &mut Document, connectors: &[Connector], routed: &BTreeSet<(usi
             }
             rows.push(row(u32::try_from(rows.len() + 1).map_err(|_| "jump row index")?, "LineTo", inv * *b, None));
         }
-        if decorated || c.had_jumps {
+        if decorated || !c.jump_centers.is_empty() {
             crate::orthogonal::trim_inherited_start(&mut rows, c.inherited_zero);
             changes.push((c.page, c.id, rows));
         }
