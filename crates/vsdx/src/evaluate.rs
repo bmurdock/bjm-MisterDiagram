@@ -2197,7 +2197,7 @@ fn font_ids(document: &Document) -> Result<BTreeMap<u32, String>, BuildError> {
     let mut theme_bytes = 0usize;
     let mut theme_count = 0usize;
     for (path, part) in &document.parts {
-        if !path.starts_with("visio/theme/") || !path.ends_with(".xml") {
+        if !part.is_theme(path) {
             continue;
         }
         theme_count += 1;

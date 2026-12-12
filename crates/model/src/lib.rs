@@ -100,6 +100,24 @@ pub struct Part {
     pub relationships: Vec<Relationship>,
 }
 
+/// OOXML content type for a DrawingML theme part.
+pub const THEME_CONTENT_TYPE: &str = "application/vnd.openxmlformats-officedocument.theme+xml";
+
+impl Part {
+    /// Whether this package part is a DrawingML theme.
+    ///
+    /// Imported packages carry an authoritative OPC content type, so a part
+    /// in the `visio/theme/` directory with another type is not a theme. The
+    /// path fallback keeps caller-built models (which historically omitted
+    /// content types) compatible with their canonical theme paths.
+    pub fn is_theme(&self, name: &str) -> bool {
+        if let Some(content_type) = self.content_type.as_deref() {
+            return content_type.eq_ignore_ascii_case(THEME_CONTENT_TYPE);
+        }
+        name.starts_with("visio/theme/") && name.ends_with(".xml")
+    }
+}
+
 /// Cell N, V, F, U and E are preserved without interpreting cached values as formulas.
 /// https://learn.microsoft.com/en-us/office/client-developer/visio/cell-elementvisio-xml
 #[derive(Clone, Debug, Default, PartialEq)]

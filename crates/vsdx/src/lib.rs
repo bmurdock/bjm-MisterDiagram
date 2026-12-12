@@ -261,10 +261,7 @@ fn import_package(package: Package, memos: HashMap<String, PartMemo>, already_op
     let metadata: Vec<String> = doc
         .parts
         .iter()
-        .filter(|(name, p)| {
-            (name.starts_with("docProps/") && name.ends_with(".xml"))
-                || p.content_type.as_deref() == Some("application/vnd.openxmlformats-officedocument.theme+xml")
-        })
+        .filter(|(name, p)| (name.starts_with("docProps/") && name.ends_with(".xml")) || p.is_theme(name))
         .map(|(name, _)| name.clone())
         .collect();
     for name in metadata {
