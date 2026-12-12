@@ -122,9 +122,10 @@ fn build_parts_with_evaluator<'a>(doc: &'a Document, evaluator: Evaluator<'a>) -
     replace(&mut main, "Colors", vec![palette]);
     replace(&mut main, "FaceNames", vec![face_names]);
     let mut styles = main.child("StyleSheets").cloned().unwrap_or_else(|| node("StyleSheets"));
+    let style_index = first_children_by_id(&styles, "StyleSheet");
     let mut items = vec![];
     for s in &doc.styles {
-        let old = styles.elements().find(|e| e.is_visio("StyleSheet") && e.attr("ID").and_then(|n| n.parse::<u32>().ok()) == Some(s.id));
+        let old = style_index.get(&s.id).copied();
         let mut e = w.sheet(&s.sheet, Scope::Style(s.id), "StyleSheet", old)?;
         for (k, v) in [
             ("ID", Some(s.id.to_string())),
@@ -150,6 +151,7 @@ fn build_parts_with_evaluator<'a>(doc: &'a Document, evaluator: Evaluator<'a>) -
     if !doc.pages.is_empty() || parts.contains_key(&pages_path) {
         link(&mut main_rels, "pages", &pages_path)?;
         let mut root = source(doc, &pages_path).cloned().unwrap_or_else(|| node("Pages"));
+        let page_index = first_children_by_id(&root, "Page");
         let mut relations = parts.get(&pages_path).map(|p| p.relationships.clone()).unwrap_or_default();
         let desired: BTreeSet<_> = doc
             .pages
@@ -180,7 +182,7 @@ fn build_parts_with_evaluator<'a>(doc: &'a Document, evaluator: Evaluator<'a>) -
         let mut children = vec![];
         for (i, p) in doc.pages.iter().enumerate() {
             let path = if p.part.is_empty() { format!("visio/pages/page{}.xml", i + 1) } else { p.part.clone() };
-            let old = root.elements().find(|e| e.is_visio("Page") && e.attr("ID").and_then(|s| s.parse::<u32>().ok()) == Some(p.id));
+            let old = page_index.get(&p.id).copied();
             let mut e = old.cloned().unwrap_or_else(|| node("Page"));
             e.attributes = p.attributes.clone().into_iter().collect();
             set(&mut e, "ID", Some(p.id.to_string()));
@@ -211,11 +213,12 @@ fn build_parts_with_evaluator<'a>(doc: &'a Document, evaluator: Evaluator<'a>) -
     if !doc.masters.is_empty() || parts.contains_key(&masters_path) {
         link(&mut main_rels, "masters", &masters_path)?;
         let mut root = source(doc, &masters_path).cloned().unwrap_or_else(|| node("Masters"));
+        let master_index = first_children_by_id(&root, "Master");
         let mut relations = parts.get(&masters_path).map(|p| p.relationships.clone()).unwrap_or_default();
         let mut children = vec![];
         for (i, m) in doc.masters.iter().enumerate() {
             let path = if m.part.is_empty() { format!("visio/masters/master{}.xml", i + 1) } else { m.part.clone() };
-            let old = root.elements().find(|e| e.is_visio("Master") && e.attr("ID").and_then(|s| s.parse::<u32>().ok()) == Some(m.id));
+            let old = master_index.get(&m.id).copied();
             let mut e = old.cloned().unwrap_or_else(|| node("Master"));
             e.attributes = m.attributes.clone().into_iter().collect();
             for (k, v) in [
@@ -274,6 +277,15 @@ fn sheet_only(doc: &Document, p: &Page) -> bool {
 }
 fn source<'a>(d: &'a Document, path: &str) -> Option<&'a XmlElement> {
     d.parts.get(path).and_then(|p| p.xml.as_ref()).map(|root| &**root)
+}
+pub(super) fn first_children_by_id<'a>(parent: &'a XmlElement, name: &str) -> BTreeMap<u32, &'a XmlElement> {
+    let mut result = BTreeMap::new();
+    for child in parent.elements().filter(|child| child.is_visio(name)) {
+        if let Some(id) = child.attr("ID").and_then(|value| value.parse().ok()) {
+            result.entry(id).or_insert(child);
+        }
+    }
+    result
 }
 fn put(parts: &mut BTreeMap<String, Part>, path: &str, xml: XmlElement, kind: &str) {
     let p = parts.entry(path.into()).or_default();

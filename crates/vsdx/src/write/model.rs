@@ -41,6 +41,94 @@ pub(super) fn replace(e: &mut XmlElement, name: &str, items: Vec<XmlElement>) {
 fn base(old: Option<&XmlElement>, name: &str) -> XmlElement {
     old.cloned().unwrap_or_else(|| node(name))
 }
+
+/// First source child for each model key.  The writer has always retained the
+/// first matching child, including malformed duplicate source XML; keep that
+/// repair behavior without rescanning a parent for every model member.
+struct SheetIndex<'a> {
+    cells: BTreeMap<&'a str, &'a XmlElement>,
+    sections: BTreeMap<Option<u32>, BTreeMap<&'a str, &'a XmlElement>>,
+}
+impl<'a> SheetIndex<'a> {
+    fn new(old: Option<&'a XmlElement>) -> Self {
+        let mut result = Self { cells: BTreeMap::new(), sections: BTreeMap::new() };
+        for child in old.into_iter().flat_map(XmlElement::elements) {
+            let Some(name) = child.attr("N") else { continue };
+            if child.is_visio("Cell") {
+                result.cells.entry(name).or_insert(child);
+            } else if child.is_visio("Section") {
+                result.sections.entry(child.attr("IX").and_then(|n| n.parse().ok())).or_default().entry(name).or_insert(child);
+            }
+        }
+        result
+    }
+    fn cell(&self, name: &str) -> Option<&'a XmlElement> {
+        self.cells.get(name).copied()
+    }
+    fn section(&self, name: &str, index: Option<u32>) -> Option<&'a XmlElement> {
+        self.sections.get(&index)?.get(name).copied()
+    }
+}
+
+struct SectionIndex<'a> {
+    cells: BTreeMap<&'a str, &'a XmlElement>,
+    named_rows: BTreeMap<Option<u32>, BTreeMap<&'a str, &'a XmlElement>>,
+    unnamed_rows: BTreeMap<Option<u32>, &'a XmlElement>,
+}
+impl<'a> SectionIndex<'a> {
+    fn new(old: Option<&'a XmlElement>) -> Self {
+        let mut result = Self { cells: BTreeMap::new(), named_rows: BTreeMap::new(), unnamed_rows: BTreeMap::new() };
+        for child in old.into_iter().flat_map(XmlElement::elements) {
+            if child.is_visio("Cell") {
+                if let Some(name) = child.attr("N") {
+                    result.cells.entry(name).or_insert(child);
+                }
+            } else if child.is_visio("Row") {
+                let index = child.attr("IX").and_then(|n| n.parse().ok());
+                if let Some(name) = child.attr("N") {
+                    result.named_rows.entry(index).or_default().entry(name).or_insert(child);
+                } else {
+                    result.unnamed_rows.entry(index).or_insert(child);
+                }
+            }
+        }
+        result
+    }
+    fn cell(&self, name: &str) -> Option<&'a XmlElement> {
+        self.cells.get(name).copied()
+    }
+    fn row(&self, name: Option<&str>, index: Option<u32>) -> Option<&'a XmlElement> {
+        match name {
+            Some(name) => self.named_rows.get(&index)?.get(name).copied(),
+            None => self.unnamed_rows.get(&index).copied(),
+        }
+    }
+}
+
+/// Index one Shapes container at a time.  Deleted sentinel shapes deliberately
+/// share `u32::MAX`, so their MasterShape is part of their source identity.
+struct ShapeIndex<'a> {
+    ordinary: BTreeMap<u32, &'a XmlElement>,
+    sentinels: BTreeMap<Option<u32>, &'a XmlElement>,
+}
+impl<'a> ShapeIndex<'a> {
+    fn new(old: Option<&'a XmlElement>) -> Self {
+        let mut result = Self { ordinary: BTreeMap::new(), sentinels: BTreeMap::new() };
+        for child in old.into_iter().flat_map(XmlElement::elements).filter(|e| e.is_visio("Shape")) {
+            let Some(id) = child.attr("ID").and_then(|s| s.parse().ok()) else { continue };
+            if id == u32::MAX {
+                result.sentinels.entry(child.attr("MasterShape").and_then(|v| v.parse().ok())).or_insert(child);
+            } else {
+                result.ordinary.entry(id).or_insert(child);
+            }
+        }
+        result
+    }
+    fn shape(&self, id: u32, master_shape: Option<u32>) -> Option<&'a XmlElement> {
+        if id == u32::MAX { self.sentinels.get(&master_shape).copied() } else { self.ordinary.get(&id).copied() }
+    }
+}
+
 impl Writer<'_> {
     fn repair_warning(&mut self, scope: Scope, repair: crate::repair::Repair) {
         self.warning_count = self.warning_count.saturating_add(1);
@@ -176,23 +264,15 @@ impl Writer<'_> {
         e
     }
     pub(super) fn sheet(&mut self, s: &Sheet, scope: Scope, name: &str, old: Option<&XmlElement>) -> Result<XmlElement, WriteError> {
+        let index = SheetIndex::new(old);
         let mut e = base(old, name);
         e.attributes = s.attributes.clone().into_iter().collect();
-        let cells = s
-            .cells
-            .iter()
-            .map(|c| {
-                self.cell(c, &c.name, scope, old.and_then(|o| o.elements().find(|e| e.is_visio("Cell") && e.attr("N") == Some(c.name.as_str()))))
-            })
-            .collect();
+        let cells = s.cells.iter().map(|c| self.cell(c, &c.name, scope, index.cell(&c.name))).collect();
         replace(&mut e, "Cell", cells);
         let mut sections = vec![];
         for s in &s.sections {
-            let old = old.and_then(|o| {
-                o.elements().find(|e| {
-                    e.is_visio("Section") && e.attr("N") == Some(s.name.as_str()) && e.attr("IX").and_then(|n| n.parse::<u32>().ok()) == s.index
-                })
-            });
+            let old = index.section(&s.name, s.index);
+            let section_index = SectionIndex::new(old);
             let mut section = base(old, "Section");
             section.attributes = s.attributes.clone().into_iter().collect();
             set(&mut section, "N", Some(s.name.clone()));
@@ -207,21 +287,13 @@ impl Writer<'_> {
                 } else {
                     format!("{}.{}", s.name, c.name)
                 };
-                cells.push(self.cell(
-                    c,
-                    &name,
-                    scope,
-                    old.and_then(|o| o.elements().find(|e| e.is_visio("Cell") && e.attr("N") == Some(c.name.as_str()))),
-                ));
+                cells.push(self.cell(c, &name, scope, section_index.cell(&c.name)));
             }
             replace(&mut section, "Cell", cells);
             let mut rows = vec![];
             for (row_position, r) in s.rows.iter().enumerate() {
-                let old = old.and_then(|o| {
-                    o.elements().find(|e| {
-                        e.is_visio("Row") && e.attr("N") == r.name.as_deref() && e.attr("IX").and_then(|n| n.parse::<u32>().ok()) == r.index
-                    })
-                });
+                let old = section_index.row(r.name.as_deref(), r.index);
+                let row_index = SectionIndex::new(old);
                 let mut row = base(old, "Row");
                 row.attributes = r.attributes.clone().into_iter().collect();
                 set(&mut row, "N", r.name.clone());
@@ -233,12 +305,7 @@ impl Writer<'_> {
                 let mut cells = vec![];
                 for c in &r.cells {
                     let name = cell_name(s, r, row_position, c).map_err(|e| error(e.to_string()))?;
-                    cells.push(self.cell(
-                        c,
-                        &name,
-                        scope,
-                        old.and_then(|o| o.elements().find(|e| e.is_visio("Cell") && e.attr("N") == Some(c.name.as_str()))),
-                    ));
+                    cells.push(self.cell(c, &name, scope, row_index.cell(&c.name)));
                 }
                 replace(&mut row, "Cell", cells);
                 rows.push(row);
@@ -264,6 +331,7 @@ impl Writer<'_> {
         if depth > 128 {
             return Err(error("shape nesting cap"));
         }
+        let index = ShapeIndex::new(old);
         let mut out = vec![];
         for s in shapes {
             if active && !crate::repair::first(s, seen) {
@@ -275,13 +343,7 @@ impl Writer<'_> {
                 Scope::Master(m) => Scope::MasterShape { master: m, shape: s.id },
                 _ => return Err(error("invalid shape parent")),
             };
-            let old = old.and_then(|o| {
-                o.elements().find(|e| {
-                    e.is_visio("Shape")
-                        && e.attr("ID").and_then(|s| s.parse::<u32>().ok()) == Some(s.id)
-                        && (s.id != u32::MAX || e.attr("MasterShape").and_then(|v| v.parse::<u32>().ok()) == s.master_shape)
-                })
-            });
+            let old = index.shape(s.id, s.master_shape);
             let instance_sheet = self.instance_sheet(&s.sheet, scope, old.is_none())?;
             let mut e = self.sheet(&instance_sheet, scope, "Shape", old)?;
             set(&mut e, "ID", Some(s.id.to_string()));
