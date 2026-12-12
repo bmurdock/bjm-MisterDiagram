@@ -516,7 +516,8 @@ paths. The search setting persists across document replacement.
 SVG, PDF and PowerPoint preserve supported HTTP and HTTPS shape links. PDF and
 PowerPoint can also jump to a named page included in the same export. Check
 `warnings` for destinations the selected format or page set could not retain.
-A standalone SVG represents one page.
+A standalone SVG represents one page. Each shape keeps its first supported web
+link. Additional links produce a warning whether text is editable or outlined.
 
 PDF page bookmarks use the drawing's page names. Visible labels have a tagged
 reading order from top to bottom, then left to right, independent of paint order.

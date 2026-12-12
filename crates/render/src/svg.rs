@@ -287,11 +287,7 @@ pub(crate) fn render_limited(scene: &Scene, options: Options, pixels: usize, out
     Ok(out)
 }
 
-/// Format-specific diagnostics do not enter the shared scene warning census.
-pub fn warnings(scene: &Scene, options: Options) -> Vec<String> {
-    if options.text_outlines {
-        return Vec::new();
-    }
+fn metafile_text_warnings(scene: &Scene) -> Vec<String> {
     let mut counts = std::collections::BTreeMap::<(u32, u32), usize>::new();
     for op in &scene.ops {
         if let Op::MetaText(record) = op
@@ -305,10 +301,15 @@ pub fn warnings(scene: &Scene, options: Options) -> Vec<String> {
             }
         }
     }
-    let mut warnings: Vec<_> = counts
+    counts
         .into_iter()
         .map(|((_, shape), count)| format!("shape {shape}: {count} metafile text records kept as outlines (symbol font or glyph indexes)"))
-        .collect();
+        .collect()
+}
+
+/// Format-specific diagnostics do not enter the shared scene warning census.
+pub fn warnings(scene: &Scene, options: Options) -> Vec<String> {
+    let mut warnings = if options.text_outlines { Vec::new() } else { metafile_text_warnings(scene) };
     let mut linked_shapes = std::collections::BTreeSet::new();
     for region in &scene.navigation.links {
         let identity = (region.page, region.shape);
@@ -316,7 +317,7 @@ pub fn warnings(scene: &Scene, options: Options) -> Vec<String> {
         if supported && !linked_shapes.insert(identity) {
             if warnings.len() < 1000 {
                 warnings.push(format!(
-                    "SVG: page {} shape {} has additional hyperlinks omitted because SVG permits one actionable target per shape",
+                    "SVG: page {} shape {} has additional hyperlinks omitted because only the first supported web link is exported",
                     scene.navigation.page_name, region.shape
                 ));
             }

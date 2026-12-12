@@ -78,14 +78,35 @@ fn svg_preserves_safe_web_link_with_subaddress_and_description() {
 }
 
 #[test]
+fn svg_warns_when_only_the_first_web_link_is_retained_in_either_text_mode() {
+    let mut scene = scene(ShapeHyperlink { address: "https://example.test/first".into(), ..Default::default() });
+    let mut second = scene.navigation.links[0].clone();
+    second.link.address = "https://example.test/second".into();
+    scene.navigation.links.push(second);
+
+    for text_outlines in [false, true] {
+        let options = Options { text_outlines, ..Default::default() };
+        let xml = svg::render(&scene, options).unwrap();
+        assert_eq!(xml.matches("<a href=").count(), 1);
+        assert!(xml.contains("href=\"https://example.test/first\""));
+        assert!(!xml.contains("https://example.test/second"));
+        let warnings = svg::warnings(&scene, options);
+        assert_eq!(warnings.len(), 1, "text_outlines={text_outlines}");
+        assert!(warnings[0].contains("page Overview shape 7") && warnings[0].contains("additional hyperlink"), "{warnings:?}");
+    }
+}
+
+#[test]
 fn unsafe_or_internal_svg_link_warns_without_emitting_anchor() {
     let unsafe_link = scene(ShapeHyperlink { address: "javascript:alert(1)".into(), ..Default::default() });
-    assert!(!svg::render(&unsafe_link, Options::default()).unwrap().contains("<a href="));
-    assert_eq!(svg::warnings(&unsafe_link, Options::default()).len(), 1);
-
     let internal = scene(ShapeHyperlink { sub_address: "Detail Page".into(), ..Default::default() });
-    assert!(!svg::render(&internal, Options::default()).unwrap().contains("<a href="));
-    assert_eq!(svg::warnings(&internal, Options::default()).len(), 1);
+    for text_outlines in [false, true] {
+        let options = Options { text_outlines, ..Default::default() };
+        for scene in [&unsafe_link, &internal] {
+            assert!(!svg::render(scene, options).unwrap().contains("<a href="));
+            assert_eq!(svg::warnings(scene, options).len(), 1);
+        }
+    }
 }
 
 #[test]
