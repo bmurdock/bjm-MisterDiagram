@@ -8,6 +8,11 @@ use std::collections::BTreeSet;
 pub mod connectors;
 pub mod labels;
 
+// Foreign projections are rendered temporarily before their retained crop is
+// charged to SceneBudget. Bound that transient work across a presentation too.
+pub(crate) const FOREIGN_RASTER_WORK_LIMIT: usize = 256 * 1024 * 1024;
+const CONTOUR_WINDING_ELEMENT_LIMIT: usize = 256 * 1024;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Substitution {
     Pattern,
@@ -41,7 +46,16 @@ impl Page {
     pub fn from_evaluated(page: EvaluatedPage) -> Result<Self, String> {
         Self::with_options(page, Default::default(), &mut SceneBudget::default())
     }
-    pub fn with_options(mut page: EvaluatedPage, options: misterdiagram_render::scene::Options, budget: &mut SceneBudget) -> Result<Self, String> {
+    pub fn with_options(page: EvaluatedPage, options: misterdiagram_render::scene::Options, budget: &mut SceneBudget) -> Result<Self, String> {
+        foreign_raster_work_limited(std::iter::once((&page, options)), FOREIGN_RASTER_WORK_LIMIT)?;
+        Self::with_options_preflighted(page, options, budget)
+    }
+    /// Build after `foreign_raster_work_limited` has checked the whole package.
+    pub(crate) fn with_options_preflighted(
+        mut page: EvaluatedPage,
+        options: misterdiagram_render::scene::Options,
+        budget: &mut SceneBudget,
+    ) -> Result<Self, String> {
         flatten_foreign(&mut page, options, budget)?;
         let mut substitutions = BTreeSet::new();
         for shape in &mut page.shapes {
@@ -98,81 +112,68 @@ fn convert(node: &mut EvaluatedShape, substitutions: &mut BTreeSet<Substitution>
     node.drawing.ops.drain(..node.content_start);
     node.content_start = 0;
     node.drawing.pdf_strokes.clear();
-    let mut paths = Vec::new();
-    for section in &node.sections {
-        if section.filled() {
-            let mut path = BezPath::new();
-            for el in section.path.elements() {
-                if matches!(el, PathEl::MoveTo(_)) && !path.elements().is_empty() {
-                    paths.push(path);
-                    path = BezPath::new();
-                }
-                path.push(*el);
-            }
-            if !path.elements().is_empty() {
-                paths.push(path);
-            }
-        }
-    }
-    if paths.len() > 2048 {
-        return Err("PPTX contour limit".into());
-    }
-    let overlap = paths.iter().enumerate().any(|(i, p)| {
-        paths.iter().skip(i + 1).any(|q| {
-            let r = p.bounding_box().intersect(q.bounding_box());
-            r.width() > 1e-9 && r.height() > 1e-9
-        })
-    });
-    if overlap && node.paint.is_some() {
+    if node.paint.is_some() && split_alternate_contours(&mut node.sections)? {
         substitutions.insert(Substitution::Alternate);
-        // DrawingML has no alternate fill. Nested contours become stroke-only;
-        // overlapping contour sets remain an explicitly reported approximation.
-        let mut sections = Vec::new();
-        for original in std::mem::take(&mut node.sections) {
-            if !original.filled() {
-                sections.push(original);
-                continue;
-            }
-            let mut contours = Vec::new();
-            let mut path = BezPath::new();
-            for el in original.path.elements() {
-                if matches!(el, PathEl::MoveTo(_)) && !path.elements().is_empty() {
-                    contours.push(path);
-                    path = BezPath::new();
-                }
-                path.push(*el);
-            }
-            if !path.elements().is_empty() {
-                contours.push(path);
-            }
-            for path in contours {
-                let bounds = path.bounding_box();
-                let nesting = paths
-                    .iter()
-                    .filter(|other| {
-                        let b = other.bounding_box();
-                        b != bounds
-                            && b.x0 <= bounds.x0
-                            && b.y0 <= bounds.y0
-                            && b.x1 >= bounds.x1
-                            && b.y1 >= bounds.y1
-                            && other.winding(bounds.center()) != 0
-                    })
-                    .count();
-                let mut flags = original.flags;
-                if nesting % 2 == 1 {
-                    flags.no_fill = true;
-                }
-                sections.push(misterdiagram_geom::GeometryPath { path, flags });
-            }
-        }
-        node.sections = sections;
     }
     for child in &mut node.children {
         convert(child, substitutions, warnings, depth + 1)?;
     }
     Ok(())
 }
+
+// DrawingML has no alternate fill rule. Split only overlapping painted
+// contours, retaining the original section order and stroke flags.
+fn split_alternate_contours(sections: &mut Vec<misterdiagram_geom::GeometryPath>) -> Result<bool, String> {
+    let mut paths = Vec::new();
+    for (index, section) in sections.iter().enumerate().filter(|(_, section)| section.filled()) {
+        for elements in section.path.elements().chunk_by(|_, el| !matches!(el, PathEl::MoveTo(_))) {
+            if paths.len() >= 2048 {
+                return Err("PPTX contour limit".into());
+            }
+            let mut path = BezPath::new();
+            for el in elements {
+                path.push(*el);
+            }
+            let bounds = path.bounding_box();
+            paths.push((index, path, bounds));
+        }
+    }
+    let overlap = paths.iter().enumerate().any(|(i, (_, _, p))| {
+        paths.iter().skip(i + 1).any(|(_, _, q)| {
+            let r = p.intersect(*q);
+            r.width() > 1e-9 && r.height() > 1e-9
+        })
+    });
+    if !overlap {
+        return Ok(false);
+    }
+    let mut remaining = CONTOUR_WINDING_ELEMENT_LIMIT;
+    let mut holes = Vec::with_capacity(paths.len());
+    for (_, _, bounds) in &paths {
+        let mut hole = false;
+        for (_, other, b) in &paths {
+            if b != bounds && b.x0 <= bounds.x0 && b.y0 <= bounds.y0 && b.x1 >= bounds.x1 && b.y1 >= bounds.y1 {
+                remaining = remaining.checked_sub(other.elements().len()).ok_or("PPTX contour winding limit")?;
+                hole ^= other.winding(bounds.center()) != 0;
+            }
+        }
+        holes.push(hole);
+    }
+    let mut contours = paths.into_iter().zip(holes).peekable();
+    for (index, original) in std::mem::take(sections).into_iter().enumerate() {
+        if !original.filled() {
+            sections.push(original);
+            continue;
+        }
+        while let Some(((_, path, _), hole)) = contours.next_if(|((source, _, _), _)| *source == index) {
+            let mut flags = original.flags;
+            flags.no_fill |= hole;
+            sections.push(misterdiagram_geom::GeometryPath { path, flags });
+        }
+    }
+    Ok(true)
+}
+
 fn draw(
     node: &EvaluatedShape,
     connections: &connectors::Connections,
@@ -286,6 +287,28 @@ fn filled(kind: u32) -> bool {
     matches!(kind, 2 | 4 | 5 | 6 | 8 | 10 | 11 | 13 | 35..=39 | 42)
 }
 
+enum Projection<'a> {
+    None,
+    Metadata,
+    Raster { frame: Option<&'a Op>, content: &'a [Op] },
+}
+
+fn foreign_projection(shape: &EvaluatedShape) -> Result<Projection<'_>, String> {
+    if shape.foreign_end <= shape.content_start {
+        return Ok(Projection::None);
+    }
+    let ops = shape.drawing.ops.get(shape.content_start..shape.foreign_end).ok_or("PPTX foreign range")?;
+    Ok(if ops.iter().all(|op| matches!(op, Op::MetaText(_))) {
+        Projection::Metadata
+    } else if natural_image_clip(ops) {
+        Projection::None
+    } else if let [clip @ Op::Clip { .. }, content @ .., Op::Pop] = ops {
+        Projection::Raster { frame: Some(clip), content }
+    } else {
+        Projection::Raster { frame: None, content: ops }
+    })
+}
+
 fn flatten_foreign(page: &mut EvaluatedPage, options: misterdiagram_render::scene::Options, budget: &mut SceneBudget) -> Result<(), String> {
     let (w, h, view) = page.scene.canvas(options)?;
     fn node(
@@ -295,65 +318,61 @@ fn flatten_foreign(page: &mut EvaluatedPage, options: misterdiagram_render::scen
         budget: &mut SceneBudget,
         depth: usize,
     ) -> Result<(), String> {
-        let (_, _, view) = canvas;
         if depth > 128 {
             return Err("PPTX foreign depth limit".into());
         }
-        if n.foreign_end > n.content_start
-            && n.drawing.ops.get(n.content_start..n.foreign_end).ok_or("PPTX foreign range")?.iter().all(|op| matches!(op, Op::MetaText(_)))
-        {
-            // Zero-extent images retain SVG metadata but need no raster allocation.
-            n.drawing.ops.drain(n.content_start..n.foreign_end);
-            n.foreign_end = n.content_start;
-        }
-        if n.foreign_end > n.content_start {
-            let ops = n.drawing.ops.get(n.content_start..n.foreign_end).ok_or("PPTX foreign range")?;
-            if natural_image_clip(ops) {
-                for child in &mut n.children {
-                    node(child, options, canvas, budget, depth + 1)?;
+        match foreign_projection(n)? {
+            Projection::None => {}
+            Projection::Metadata => {
+                // Zero-extent images retain SVG metadata but need no raster allocation.
+                n.drawing.ops.drain(n.content_start..n.foreign_end);
+                n.foreign_end = n.content_start;
+            }
+            Projection::Raster { frame, content } => {
+                let raster_canvas = foreign_canvas(frame, canvas);
+                let source = Scene {
+                    ops: content.to_vec(),
+                    pdf_strokes: Default::default(),
+                    warnings: Vec::new(),
+                    navigation: Default::default(),
+                    bounds: n.drawing.bounds,
+                    page_size: n.drawing.page_size,
+                    fit_empty: n.drawing.fit_empty,
+                };
+                let pixels = misterdiagram_render::raster::render_transparent(&source, options, raster_canvas)?;
+                let mut b = (pixels.width(), pixels.height(), 0, 0);
+                for (x, y, p) in pixels.enumerate_pixels() {
+                    if p.0[3] != 0 {
+                        b = (b.0.min(x), b.1.min(y), b.2.max(x + 1), b.3.max(y + 1));
+                    }
                 }
-                return Ok(());
-            }
-            let mut source = n.drawing.clone();
-            source.pdf_strokes.clear();
-            let frame = match (ops.first(), ops.last()) {
-                (Some(clip @ Op::Clip { .. }), Some(Op::Pop)) => Some(clip.clone()),
-                _ => None,
-            };
-            source.ops = if frame.is_some() { ops.get(1..ops.len().saturating_sub(1)).ok_or("PPTX foreign frame")?.to_vec() } else { ops.to_vec() };
-            let pixels = misterdiagram_render::raster::render_transparent(&source, options, canvas)?;
-            let mut b = (pixels.width(), pixels.height(), 0, 0);
-            for (x, y, p) in pixels.enumerate_pixels() {
-                if p.0[3] != 0 {
-                    b = (b.0.min(x), b.1.min(y), b.2.max(x + 1), b.3.max(y + 1));
+                let mut replacement = if b.2 > b.0 && b.3 > b.1 {
+                    // Retain transparent edge samples so a picture texture cannot
+                    // extend an opaque edge into a larger clipping frame.
+                    b = (
+                        b.0.saturating_sub(2),
+                        b.1.saturating_sub(2),
+                        b.2.saturating_add(2).min(pixels.width()),
+                        b.3.saturating_add(2).min(pixels.height()),
+                    );
+                    let bytes = usize::try_from(u64::from(b.2 - b.0) * u64::from(b.3 - b.1) * 4).map_err(|_| "PPTX foreign pixel limit")?;
+                    budget.charge_bytes(bytes)?;
+                    let pixels = image::imageops::crop_imm(&pixels, b.0, b.1, b.2 - b.0, b.3 - b.1).to_image();
+                    vec![Op::RasterImage {
+                        pixels: std::sync::Arc::new(pixels),
+                        transform: raster_canvas.2.inverse() * kurbo::Affine::translate((f64::from(b.0), f64::from(b.1))),
+                    }]
+                } else {
+                    vec![]
+                };
+                if let Some(frame) = frame {
+                    replacement.insert(0, frame.clone());
+                    replacement.push(Op::Pop);
                 }
+                let end = n.content_start + replacement.len();
+                n.drawing.ops.splice(n.content_start..n.foreign_end, replacement);
+                n.foreign_end = end;
             }
-            let mut replacement = if b.2 > b.0 && b.3 > b.1 {
-                // Retain transparent edge samples so a picture texture cannot
-                // extend an opaque edge into a larger clipping frame.
-                b = (
-                    b.0.saturating_sub(2),
-                    b.1.saturating_sub(2),
-                    b.2.saturating_add(2).min(pixels.width()),
-                    b.3.saturating_add(2).min(pixels.height()),
-                );
-                let bytes = usize::try_from(u64::from(b.2 - b.0) * u64::from(b.3 - b.1) * 4).map_err(|_| "PPTX foreign pixel limit")?;
-                budget.charge_bytes(bytes)?;
-                let pixels = image::imageops::crop_imm(&pixels, b.0, b.1, b.2 - b.0, b.3 - b.1).to_image();
-                vec![Op::RasterImage {
-                    pixels: std::sync::Arc::new(pixels),
-                    transform: view.inverse() * kurbo::Affine::translate((f64::from(b.0), f64::from(b.1))),
-                }]
-            } else {
-                vec![]
-            };
-            if let Some(frame) = frame {
-                replacement.insert(0, frame);
-                replacement.push(Op::Pop);
-            }
-            let end = n.content_start + replacement.len();
-            n.drawing.ops.splice(n.content_start..n.foreign_end, replacement);
-            n.foreign_end = end;
         }
         for child in &mut n.children {
             node(child, options, canvas, budget, depth + 1)?;
@@ -364,6 +383,65 @@ fn flatten_foreign(page: &mut EvaluatedPage, options: misterdiagram_render::scen
         node(shape, options, (w, h, view), budget, 0)?;
     }
     Ok(())
+}
+
+/// Check every temporary foreign raster before any page starts rendering.
+pub(crate) fn foreign_raster_work_limited<'a>(
+    pages: impl IntoIterator<Item = (&'a EvaluatedPage, misterdiagram_render::scene::Options)>,
+    limit: usize,
+) -> Result<(), String> {
+    let mut total = 0usize;
+    for (page, options) in pages {
+        let canvas = page.scene.canvas(options)?;
+        fn node(n: &EvaluatedShape, canvas: (u16, u16, kurbo::Affine), total: &mut usize, limit: usize, depth: usize) -> Result<(), String> {
+            if depth > 128 {
+                return Err("PPTX foreign depth limit".into());
+            }
+            if let Projection::Raster { frame, .. } = foreign_projection(n)? {
+                let (w, h, _) = foreign_canvas(frame, canvas);
+                let work =
+                    usize::from(w).checked_mul(usize::from(h)).and_then(|pixels| pixels.checked_mul(4)).ok_or("PPTX foreign raster work limit")?;
+                *total = total.checked_add(work).ok_or("PPTX foreign raster work limit")?;
+                if *total > limit {
+                    return Err("PPTX foreign raster work limit".into());
+                }
+            }
+            for child in &n.children {
+                node(child, canvas, total, limit, depth + 1)?;
+            }
+            Ok(())
+        }
+        for shape in &page.shapes {
+            node(shape, canvas, &mut total, limit, 0)?;
+        }
+    }
+    Ok(())
+}
+
+// A foreign projection with its normal outer clip cannot paint outside that
+// clip. Rasterize its transformed clip bounds (with the retained two-pixel
+// sampling apron) instead of the whole page, while keeping device coordinates
+// identical to the full-page path.
+fn foreign_canvas(frame: Option<&Op>, canvas: (u16, u16, kurbo::Affine)) -> (u16, u16, kurbo::Affine) {
+    let Some(Op::Clip { path, .. }) = frame else { return canvas };
+    let (_, _, view) = canvas;
+    let bounds = (view * path).bounding_box();
+    if [bounds.x0, bounds.y0, bounds.x1, bounds.y1].iter().any(|n| !n.is_finite()) {
+        return canvas;
+    }
+    let x0 = (bounds.x0.floor() - 2.).max(0.).min(f64::from(canvas.0));
+    let y0 = (bounds.y0.floor() - 2.).max(0.).min(f64::from(canvas.1));
+    let x1 = (bounds.x1.ceil() + 2.).max(0.).min(f64::from(canvas.0));
+    let y1 = (bounds.y1.ceil() + 2.).max(0.).min(f64::from(canvas.1));
+    if x1 <= x0 || y1 <= y0 {
+        return canvas;
+    }
+    let w = (x1 - x0) as u16;
+    let h = (y1 - y0) as u16;
+    if w == 0 || h == 0 {
+        return canvas;
+    }
+    (w, h, kurbo::Affine::translate((-x0, -y0)) * view)
 }
 
 // A picture's natural rectangular frame already provides this clip in DrawingML.

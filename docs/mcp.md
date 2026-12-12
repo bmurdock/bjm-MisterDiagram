@@ -556,6 +556,14 @@ embedded PNG pictures, preserving the renderer's pixels and clipping. Preset con
 routes beyond the preset family are fitted, with warnings. The native PowerPoint
 open, render and drag acceptance check remains pending.
 
+PPTX export checks temporary foreign-object rasters across the presentation
+before rendering. The total allowance is 256 MiB at four bytes per pixel.
+Clipped objects use the visible frame bounds plus a sampling margin. Images
+that can be embedded directly use no temporary raster allowance. For complex
+fills, each painted shape allows up to 2,048 contours and 262,144 path elements
+visited by winding tests. If an export hits a limit, export a single page or
+simplify the affected image or filled shape.
+
 Fresh MCP acceptance for the office, SAN and fabric witnesses is available through `tools/mcp/export_acceptance.py`. It writes local package, model, text and glue results under `corpus/_state/m5-export/`; PowerPoint and Visio acceptance are separate.
 
 Stored error cells keep their saved values during inspection and, after a strict
