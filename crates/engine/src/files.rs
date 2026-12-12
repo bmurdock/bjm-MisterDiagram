@@ -300,17 +300,8 @@ pub(crate) fn export(s: &mut Session, p: &Value) -> Result<Value> {
     let fit = p.get("fit").map(|v| v.as_bool().ok_or_else(|| operation("fit must be boolean"))).transpose()?.unwrap_or(false);
     let margin = p.get("margin").map(|v| v.as_str().ok_or_else(|| operation("margin must be a measurement string"))).transpose()?;
     let thumbnail = p.get("thumbnail").map(|v| v.as_bool().ok_or_else(|| operation("thumbnail must be boolean"))).transpose()?.unwrap_or(false);
-    let options = scene::Options {
-        scale,
-        text_outlines,
-        font_names,
-        page_canvas: ext != "png",
-        visio_export: true,
-        cached_fallback: true,
-        ..Default::default()
-    }
-    .with_fit(fit, margin)
-    .map_err(operation)?;
+    let options =
+        scene::Options { scale, text_outlines, font_names, ..Default::default() }.for_export(&ext).with_fit(fit, margin).map_err(operation)?;
     if ext == "pptx" {
         if thumbnail {
             return Err(operation("thumbnail requires PNG, SVG or PDF export"));

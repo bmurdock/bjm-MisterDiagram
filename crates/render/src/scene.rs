@@ -204,6 +204,11 @@ impl Default for Options {
     }
 }
 impl Options {
+    /// Shared public export policy. Oracle rendering keeps the strict defaults.
+    pub fn for_export(self, extension: &str) -> Self {
+        Self { page_canvas: !extension.eq_ignore_ascii_case("png"), visio_export: true, cached_fallback: true, ..self }
+    }
+
     /// Parse a bounded, nonnegative physical measurement using the ShapeSheet parser.
     /// https://learn.microsoft.com/en-us/office/client-developer/visio/about-units-of-measure-visio-shapesheet-reference
     pub fn with_fit(mut self, fit: bool, margin: Option<&str>) -> Result<Self, String> {

@@ -54,7 +54,7 @@ fn render(args: &[std::ffi::OsString]) -> Result<(), String> {
     use misterdiagram_render::{contact, pdf, raster, scene, svg};
     let mut positional = Vec::new();
     let mut page = None;
-    let mut options = scene::Options { cached_fallback: true, ..Default::default() };
+    let mut options = scene::Options::default();
     let mut masters = false;
     let mut fit = false;
     let mut margin = None;
@@ -163,7 +163,7 @@ fn render(args: &[std::ffi::OsString]) -> Result<(), String> {
         return Ok(());
     }
     let page = page.map(|ordinal| doc.page_index(ordinal).ok_or("page ordinal does not exist")).transpose()?;
-    options.page_canvas = matches!(extension.as_str(), "svg" | "pdf" | "pptx");
+    options = options.for_export(&extension);
     if extension == "pptx" {
         let output = misterdiagram_export::document(&doc, page, options)?;
         for warning in &output.warnings {
