@@ -66,7 +66,7 @@ impl Write for ReplyBuffer {
     }
 }
 
-fn batch_reply_limit(message: &Value) -> usize {
+fn reply_reservation(message: &Value) -> usize {
     let method = message.get("method").and_then(Value::as_str);
     let id = message.get("id");
     if method.is_some() && id.is_none() {
@@ -160,6 +160,11 @@ impl Server {
         }
         match serde_json::from_str::<Value>(line) {
             Ok(Value::Array(batch)) => self.handle_batch(batch),
+            // A tool can commit edits or write a file. Reserve the frame
+            // before dispatch, just as for a member of a legacy RPC array.
+            Ok(msg) if msg.get("method").and_then(Value::as_str) == Some("tools/call") && reply_reservation(&msg) > MAX_REPLY => {
+                Some(error(Value::Null, INVALID_REQUEST, "MCP response exceeds cap: shorten the request ID; no requests ran").to_string())
+            }
             Ok(msg) => self.handle(msg).map(|reply| {
                 let mut bytes = ReplyBuffer::new(MAX_REPLY);
                 if serde_json::to_writer(&mut bytes, &reply).is_err() {
@@ -177,7 +182,7 @@ impl Server {
         }
         let mut remaining = MAX_REPLY - 2;
         for message in &batch {
-            let limit = batch_reply_limit(message);
+            let limit = reply_reservation(message);
             if limit == 0 {
                 continue;
             }
@@ -190,7 +195,7 @@ impl Server {
         let mut replies = ReplyBuffer::new(MAX_REPLY);
         replies.bytes.push(b'[');
         for message in batch {
-            let limit = batch_reply_limit(&message);
+            let limit = reply_reservation(&message);
             let Some(reply) = self.handle(message) else { continue };
             if replies.bytes.len() > 1 {
                 replies.bytes.push(b',');
@@ -359,6 +364,21 @@ mod tests {
         let reply = s.handle_line(&request.to_string()).unwrap();
         assert!(reply.len() < MAX_MESSAGE as usize);
         assert!(reply.contains("MCP response exceeds cap"));
+    }
+    #[test]
+    fn single_call_reserves_escaped_id_before_editing() {
+        let mut server = Server::new(Box::new(Headless::new()));
+        let draw = json!({"command":"shape.draw.rect","params":{"x":1,"y":2,"width":1,"height":1}});
+        let request = json!({"jsonrpc":"2.0","id":"\"".repeat((MAX_REPLY - 1024) / 2),"method":"tools/call",
+            "params":{"name":"batch","arguments":{"commands":[draw,{"command":"engine.commands"}]}}})
+        .to_string();
+        assert!(request.len() < MAX_REPLY);
+        let reply = server.handle_line(&request).unwrap();
+        assert!(reply.contains("no requests ran"));
+        let undo = server.backend().call("edit.undo", json!({})).unwrap();
+        assert_eq!(undo["changed"], false);
+        let created = server.backend().call("shape.draw.rect", draw["params"].clone()).unwrap();
+        assert_eq!(created["id"], 1);
     }
     #[test]
     fn rejected_legacy_batch_dispatches_no_edits_and_small_batches_keep_request_ids() {
