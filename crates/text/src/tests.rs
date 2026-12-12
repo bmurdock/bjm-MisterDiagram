@@ -97,6 +97,32 @@ fn visio_font_percentage_empty_line_and_aligned_tabs() {
 }
 
 #[test]
+fn unicode_caps_expansion_keeps_source_cells_carets_and_tab_alignment() {
+    use misterdiagram_model::text::{Caps, TabStop};
+
+    for caps in [Caps::All, Caps::Small] {
+        let mut body = TextBody {
+            body: BodyProps { inset_l: Some(0.), inset_r: Some(0.), inset_t: Some(0.), inset_b: Some(0.), ..Default::default() },
+            ..Default::default()
+        };
+        body.paragraphs.push(Paragraph::new("straße\tﬃ"));
+        body.paragraphs[0].runs[0].props = RunProps { caps: Some(caps), size: Some(12.), ..Default::default() };
+        body.paragraphs[0].props.tabs = Some(vec![TabStop { pos: 80., align: "l".into() }]);
+        let layout = layout(&body, &Opts { rect: Rect::new(0., 0., 200., 100.), fields: &NoFields, prompt_color: None, no_shrink: true }).unwrap();
+
+        assert_eq!(layout.runs.iter().map(|run| run.text.as_str()).collect::<String>(), "straße\tﬃ");
+        assert_eq!(layout.runs.iter().map(|run| run.svg.text.as_str()).collect::<String>(), "STRASSE\tFFI");
+        assert_eq!(layout.boundaries[0].len(), "straße\tﬃ".chars().count() + 1);
+        assert!(layout.boundaries[0].iter().all(|boundary| *boundary));
+        assert!(layout.runs.iter().flat_map(|run| &run.cells).all(|(_, ch)| "straße\tﬃ".contains(*ch)));
+        assert!((layout.lines[0].edges[7].0 - 80.).abs() < 1e-8, "{:?}", layout.lines[0].edges);
+        for ch in 0..="straße\tﬃ".chars().count() {
+            assert!(layout.caret(Pos { para: 0, ch }).is_some(), "caret {ch}");
+        }
+    }
+}
+
+#[test]
 fn percentage_line_baseline_matches_generated_alignment_svg() {
     let body = TextBody {
         body: BodyProps { inset_t: Some(4.), anchor: Some(Anchor::Top), ..Default::default() },
