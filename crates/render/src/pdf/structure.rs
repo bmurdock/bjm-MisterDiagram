@@ -37,7 +37,7 @@ impl PageLabels {
         warnings: &mut Vec<String>,
     ) {
         let mut groups = Vec::new();
-        let page_name: String = navigation.page_name.chars().take(256).map(|c| if c.is_control() { ' ' } else { c }).collect();
+        let page_name = navigation.warning_page_name();
         for (owner, count) in self.outlines {
             if warnings.len() >= 1000 {
                 break;
@@ -67,9 +67,7 @@ impl PageLabels {
                 warn(warnings, reason);
                 continue;
             };
-            let bounds = view.transform_rect_bbox(region.bounds);
-            // Give a horizontal or vertical connector enough hit area for an annotation.
-            let bounds = bounds.inflate(if bounds.width() == 0. { 1. } else { 0. }, if bounds.height() == 0. { 1. } else { 0. });
+            let bounds = region.hit_bounds(view);
             let Some(rect) = krilla::geom::Rect::from_ltrb(bounds.x0 as f32, bounds.y0 as f32, bounds.x1 as f32, bounds.y1 as f32) else {
                 warn(warnings, "invalid link bounds");
                 continue;

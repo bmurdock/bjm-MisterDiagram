@@ -131,10 +131,22 @@ pub struct LinkRegion {
     pub ops: std::ops::Range<usize>,
     pub link: ShapeHyperlink,
 }
+impl LinkRegion {
+    pub(crate) fn hit_bounds(&self, view: Affine) -> Rect {
+        let bounds = view.transform_rect_bbox(self.bounds);
+        // Keep a straight connector clickable without scaling its padding with the drawing.
+        bounds.inflate(if bounds.width() == 0. { 1. } else { 0. }, if bounds.height() == 0. { 1. } else { 0. })
+    }
+}
 #[derive(Clone, Debug, Default)]
 pub struct SceneNavigation {
     pub page_name: String,
     pub links: Vec<LinkRegion>,
+}
+impl SceneNavigation {
+    pub(crate) fn warning_page_name(&self) -> String {
+        self.page_name.chars().take(256).map(|c| if c.is_control() { ' ' } else { c }).collect()
+    }
 }
 #[derive(Clone, Debug)]
 pub struct Scene {
@@ -1153,16 +1165,24 @@ fn hyperlinks(e: &mut Evaluator<'_>, scope: Scope, budget: &mut SceneBudget) -> 
         .resolved_named_cells(scope)
         .into_iter()
         .filter_map(|named| {
-            named.section.filter(|section| section.name.eq_ignore_ascii_case("Hyperlink"))?;
+            let section = named.section.filter(|section| section.name.eq_ignore_ascii_case("Hyperlink"))?;
+            let source = named.row?;
             let (row, column) = named.name.rsplit_once('.')?;
-            matches!(column.to_ascii_lowercase().as_str(), "address" | "subaddress" | "description" | "newwindow").then_some((
-                row.to_string(),
-                column.to_ascii_lowercase(),
-                named.name,
-            ))
+            let column = column.to_ascii_lowercase();
+            if !matches!(column.as_str(), "address" | "subaddress" | "description" | "newwindow") {
+                return None;
+            }
+            // Resolved cells are sorted by name. Use merged row order for the first click
+            // target, falling back to the evaluator's one-based Row_N for anonymous rows.
+            let index = e
+                .effective_row_index(scope, section, source)
+                .or(source.index)
+                .or_else(|| row.rsplit_once(".Row_")?.1.parse::<u32>().ok()?.checked_sub(1))
+                .unwrap_or(u32::MAX);
+            Some(((index, row.to_ascii_lowercase()), column, named.name))
         })
         .collect();
-    let mut rows = BTreeMap::<String, ShapeHyperlink>::new();
+    let mut rows = BTreeMap::<(u32, String), ShapeHyperlink>::new();
     for (row, column, name) in cells {
         if rows.len() >= 4096 && !rows.contains_key(&row) {
             return Err("shape hyperlink limit".into());

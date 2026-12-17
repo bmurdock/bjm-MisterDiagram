@@ -103,7 +103,7 @@ fn links_at(
         if !linked_shapes.insert((region.page, region.shape)) {
             continue;
         }
-        let bounds = view.transform_rect_bbox(region.bounds);
+        let bounds = region.hit_bounds(view);
         out.push_str("<a href=\"");
         escape(out, &href);
         out.push('\"');
@@ -310,24 +310,26 @@ fn metafile_text_warnings(scene: &Scene) -> Vec<String> {
 /// Format-specific diagnostics do not enter the shared scene warning census.
 pub fn warnings(scene: &Scene, options: Options) -> Vec<String> {
     let mut warnings = if options.text_outlines { Vec::new() } else { metafile_text_warnings(scene) };
+    let page_name = scene.navigation.warning_page_name();
     let mut linked_shapes = std::collections::BTreeSet::new();
     for region in &scene.navigation.links {
+        if warnings.len() >= 1000 {
+            break;
+        }
         let identity = (region.page, region.shape);
         let supported = region.link.external_url().is_some();
         if supported && !linked_shapes.insert(identity) {
-            if warnings.len() < 1000 {
-                warnings.push(format!(
-                    "SVG: page {} shape {} has additional hyperlinks omitted because only the first supported web link is exported",
-                    scene.navigation.page_name, region.shape
-                ));
-            }
+            warnings.push(format!(
+                "SVG: page {page_name} shape {} has additional hyperlinks omitted because only the first supported web link is exported",
+                region.shape
+            ));
             continue;
         }
         let unsupported = region.link.internal_page().is_some() || (!region.link.address.trim().is_empty() && !supported);
-        if unsupported && warnings.len() < 1000 {
+        if unsupported {
             warnings.push(format!(
-                "SVG: page {} shape {} hyperlink omitted because only safe http and https destinations are supported in a standalone SVG",
-                scene.navigation.page_name, region.shape
+                "SVG: page {page_name} shape {} hyperlink omitted because only safe http and https destinations are supported in a standalone SVG",
+                region.shape
             ));
         }
     }

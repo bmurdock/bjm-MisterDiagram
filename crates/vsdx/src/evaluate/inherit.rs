@@ -593,7 +593,7 @@ impl<'a> Evaluator<'a> {
     /// Named row indexes follow the merged sheet, not the position within a sparse
     /// local provider section. Explicit IX stays explicit; new named rows append.
     /// https://learn.microsoft.com/en-us/openspecs/sharepoint_protocols/ms-vsdx/7ae7c325-097c-4225-adf5-e7b8b6695639
-    pub(crate) fn effective_row_index(&self, scope: Scope, section: &Section, row: &Row) -> Option<u32> {
+    pub fn effective_row_index(&self, scope: Scope, section: &Section, row: &Row) -> Option<u32> {
         let name = row.name.as_ref()?;
         self.inheritance
             .named_rows
