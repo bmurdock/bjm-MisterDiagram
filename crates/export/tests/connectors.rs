@@ -39,6 +39,30 @@ fn dynamic_glue_uses_ordered_synthetic_sites_and_preset_connector() {
     assert!(g.children_named("gd").all(|g| g.attr("fmla").unwrap().starts_with("*/ ")));
 }
 #[test]
+fn native_connector_click_references_the_first_authored_web_link() {
+    let mut d = document();
+    let row = |name: &str, url: &str| Row {
+        name: Some(name.into()),
+        cells: vec![Cell { name: "Address".into(), value: Some(url.into()), ..Default::default() }],
+        ..Default::default()
+    };
+    d.pages[0].shapes[2].sheet.sections.push(Section {
+        name: "Hyperlink".into(),
+        rows: vec![row("Z", "https://example.test/first"), row("A", "https://example.test/second")],
+        ..Default::default()
+    });
+    let out = misterdiagram_export::document(&d, None, Options { page_canvas: true, ..Default::default() }).unwrap();
+    let package = misterdiagram_opc::Package::open(&out.bytes).unwrap();
+    let part = "ppt/slides/slide1.xml";
+    let slide = package.xml(part).unwrap();
+    let click = slide.root.path(&["cSld", "spTree", "cxnSp", "nvCxnSpPr", "cNvPr", "hlinkClick"]).unwrap();
+    let relationships = package.rels(part);
+    let rel = relationships.get(click.attr("r:id").unwrap()).unwrap();
+    assert!(rel.external);
+    assert_eq!(rel.target, "https://example.test/first");
+}
+
+#[test]
 fn explicit_rows_precede_synthetic_sites_in_source_row_order() {
     let mut d = document();
     let c = |name: &str, value: &str| Cell { name: name.into(), value: Some(value.into()), ..Default::default() };
@@ -169,13 +193,23 @@ fn one_d_glue_targets_get_a_grouped_transparent_site_carrier() {
     let mut d = document();
     // The original target now also has the shared renderer's 1-D discriminator.
     d.pages[0].shapes[0].sheet.cells.push(Cell { name: "BeginX".into(), value: Some("1".into()), ..Default::default() });
+    d.pages[0].shapes[0].sheet.sections.push(Section {
+        name: "Hyperlink".into(),
+        rows: vec![Row {
+            name: Some("Docs".into()),
+            cells: vec![Cell { name: "Address".into(), value: Some("https://example.test".into()), ..Default::default() }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
     let m = model(&d);
     let scope = Scope::PageShape { page: 0, shape: 1 };
     assert_ne!(m.connections.ids[&scope], m.connections.targets[&scope]);
     let root = slide(&d);
     let tree = root.path(&["cSld", "spTree"]).unwrap();
     let group = tree.child("grpSp").unwrap();
-    assert!(group.child("cxnSp").is_some());
+    assert!(group.path(&["nvGrpSpPr", "cNvPr", "hlinkClick"]).is_some());
+    assert!(group.child("cxnSp").unwrap().find("hlinkClick").is_none());
     let carrier = group.child("sp").unwrap();
     assert!(carrier.path(&["spPr", "noFill"]).is_some());
     assert!(carrier.path(&["spPr", "ln", "noFill"]).is_some());

@@ -39,7 +39,7 @@ fn next(id: &mut u32) -> Result<u32, String> {
     *id = id.checked_add(1).ok_or("PPTX shape id limit")?;
     Ok(value)
 }
-struct LinkTarget {
+pub(super) struct LinkTarget {
     relation: String,
     internal: bool,
 }
@@ -84,7 +84,7 @@ fn hyperlink(
     }
     target
 }
-fn c_nv_pr(w: &mut W, id: u32, name: String, hyperlink: Option<&LinkTarget>) {
+pub(super) fn c_nv_pr(w: &mut W, id: u32, name: String, hyperlink: Option<&LinkTarget>) {
     w.open("p:cNvPr", A::new().a("id", id).a("name", name));
     if let Some(link) = hyperlink {
         let attrs = if link.internal {
@@ -191,8 +191,9 @@ fn shape(
         let text = node.text_body.as_ref().zip(node.text_block.as_ref());
         let placement = text.map(|(_, block)| text::placement(block, view)).transpose()?;
         let inline = label.inline;
+        let shape_link = if label.group_id.is_some() { None } else { hyperlink.as_ref() };
         if let Some(route) = connections.routes.get(&node.scope) {
-            super::connectors::write(w, node, route, connections, view)?;
+            super::connectors::write(w, node, route, connections, view, shape_link)?;
             if carrier {
                 let carrier_id = connections.targets.get(&node.scope).ok_or("PPTX carrier id")?;
                 w.open0("p:sp");
@@ -216,12 +217,7 @@ fn shape(
             let bounds = if node.hidden_own { view.transform_rect_bbox(*connections.boxes.get(&node.scope).ok_or("PPTX site box")?) } else { bounds };
             w.open0("p:sp");
             w.open0("p:nvSpPr");
-            c_nv_pr(
-                w,
-                *connections.ids.get(&node.scope).ok_or("PPTX shape id missing")?,
-                format!("Shape {}", node.id),
-                if label.group_id.is_some() { None } else { hyperlink.as_ref() },
-            );
+            c_nv_pr(w, *connections.ids.get(&node.scope).ok_or("PPTX shape id missing")?, format!("Shape {}", node.id), shape_link);
             w.empty0("p:cNvSpPr");
             w.empty0("p:nvPr");
             w.close("p:nvSpPr");

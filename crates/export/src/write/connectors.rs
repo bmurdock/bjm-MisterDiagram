@@ -4,7 +4,7 @@
 //! SPDX-License-Identifier: MIT OR Apache-2.0
 //! Preset connectors and explicit custom-geometry connection sites.
 //! ECMA-376 Part 1, 19.3.1.19 (cxnSp), 20.1.9.9 (cxn).
-use super::{dml, emu};
+use super::{dml, emu, shapes};
 use crate::model::connectors::{Connections, Connector};
 use kurbo::{Affine, Point, Rect};
 use misterdiagram_opc::xml::{A, W};
@@ -44,11 +44,18 @@ pub(super) fn sites(w: &mut W, sites: &[ConnectionSite], view: Affine, b: Rect) 
 /// guide site and its connector endpoint use the identical EMU coordinate.
 /// https://learn.microsoft.com/en-us/office/client-developer/visio/beginx-cell-1-d-endpoints-section
 /// https://learn.microsoft.com/en-us/office/client-developer/visio/endx-cell-1-d-endpoints-section
-pub(super) fn write(w: &mut W, node: &EvaluatedShape, route: &Connector, map: &Connections, view: Affine) -> Result<(), String> {
+pub(super) fn write(
+    w: &mut W,
+    node: &EvaluatedShape,
+    route: &Connector,
+    map: &Connections,
+    view: Affine,
+    hyperlink: Option<&shapes::LinkTarget>,
+) -> Result<(), String> {
     let id = map.ids.get(&node.scope).ok_or("PPTX connector id missing")?;
     w.open0("p:cxnSp");
     w.open0("p:nvCxnSpPr");
-    w.empty("p:cNvPr", A::new().a("id", id).a("name", format!("Connector {}", node.id)));
+    shapes::c_nv_pr(w, *id, format!("Connector {}", node.id), hyperlink);
     w.open0("p:cNvCxnSpPr");
     for (tag, attachment) in [("a:stCxn", &route.begin), ("a:endCxn", &route.end)] {
         if let Some(a) = attachment {
