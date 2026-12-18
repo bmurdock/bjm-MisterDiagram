@@ -101,9 +101,23 @@ impl ShapeHyperlink {
     pub fn external_url(&self) -> Option<String> {
         let value = self.address.trim();
         let (scheme, remainder) = value.split_once(':')?;
+        if !(scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https")) || value.chars().any(char::is_control) {
+            return None;
+        }
         let authority = remainder.strip_prefix("//")?.split(['/', '?', '#']).next()?;
-        let host = authority.rsplit('@').next()?.trim_start_matches('[').split([':', ']']).next()?;
-        if !(scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https")) || host.is_empty() || value.chars().any(char::is_control) {
+        let host_port = authority.rsplit('@').next()?;
+        if let Some(bracketed) = host_port.strip_prefix('[') {
+            // Only a colon after the closing bracket separates an IPv6 literal from its port.
+            let (address, suffix) = bracketed.split_once(']')?;
+            address.parse::<std::net::Ipv6Addr>().ok()?;
+            if !suffix.is_empty() {
+                let port = suffix.strip_prefix(':')?;
+                if !port.bytes().all(|b| b.is_ascii_digit()) {
+                    return None;
+                }
+                port.parse::<u16>().ok()?;
+            }
+        } else if host_port.is_empty() || host_port.starts_with(':') || host_port.contains(['[', ']']) {
             return None;
         }
         let mut target = value.to_owned();

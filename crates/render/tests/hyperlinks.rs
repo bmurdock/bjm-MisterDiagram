@@ -185,6 +185,31 @@ fn unsafe_or_internal_svg_link_warns_without_emitting_anchor() {
 }
 
 #[test]
+fn ipv6_web_links_preserve_the_authority_and_fragment() {
+    for address in ["https://[::1]/docs", "http://[::ffff:192.0.2.1]:8080/", "https://[2001:db8::1]:443/path"] {
+        let link = ShapeHyperlink { address: address.into(), sub_address: "details".into(), ..Default::default() };
+        let expected = format!("{address}#details");
+        assert_eq!(link.external_url().as_deref(), Some(expected.as_str()), "{address}");
+        let xml = svg::render(&scene(link), Options::default()).unwrap();
+        assert!(xml.contains(&format!(r#"href="{expected}""#)), "{xml}");
+    }
+}
+
+#[test]
+fn ipv6_web_links_reject_malformed_brackets_and_ports() {
+    for address in [
+        "https://[]/",
+        "https://[not-an-ip]/",
+        "https://[2001:db8::1/",
+        "https://[2001:db8::1]extra/",
+        "https://[2001:db8::1]:bad/",
+        "https://[2001:db8::1]:65536/",
+    ] {
+        assert!(ShapeHyperlink { address: address.into(), ..Default::default() }.external_url().is_none(), "{address}");
+    }
+}
+
+#[test]
 fn external_url_rejects_missing_authority_and_controls() {
     for address in ["https:", "https:///missing", "https://:443", "https://bad\n.example"] {
         assert!(ShapeHyperlink { address: address.into(), ..Default::default() }.external_url().is_none(), "{address}");
