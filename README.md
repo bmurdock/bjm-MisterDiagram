@@ -40,8 +40,11 @@ export of the same file, measured by the test harness; Visio's exports stay out 
    Any MCP client works the same way: `misterdiagram mcp` speaks MCP over stdin and stdout.
    [docs/install.md](docs/install.md#6-use-it-from-an-ai-agent-mcp) has the setup for other
    clients and for Windows paths.
-3. Ask for a drawing, and say where to save it: "draw our two-office network with a firewall in
-   each and save it as offices.vsdx", then "export it to PNG" or "export it to PowerPoint".
+3. Ask for a drawing and give it an absolute output path: "draw our two-office network with a
+   firewall in each and save it as `/Users/you/Documents/offices.vsdx`" (or
+   `C:\\Users\\you\\Documents\\offices.vsdx` on Windows), then "export it to PNG" or "export it
+   to PowerPoint". Relative paths resolve from the folder that starts the MCP server, which may
+   not be the folder you expect.
 
 The server has seventeen tools: open, save, render and export documents, inspect documents and
 shapes, search and open stencils, drop masters, connect shapes, read and set ShapeSheet cells,
@@ -200,6 +203,20 @@ with the command you ran and what you expected. Please do not attach drawings th
 customer names, addresses or other private data: a small file that shows the same problem,
 or a screenshot and a description, is enough.
 
+## Make your first diagram
+
+The release archive includes `two-boxes.json` next to the binary. These two commands work in
+macOS Terminal, Linux shells and PowerShell; they create a labelled router-to-server diagram and
+its PNG preview:
+
+```sh
+misterdiagram run --batch two-boxes.json --save two-boxes.vsdx
+misterdiagram render two-boxes.vsdx --page 1 two-boxes.png
+```
+
+Open `two-boxes.vsdx` in Visio if you have it. [The installation guide](docs/install.md#5-make-and-preview-your-first-diagram)
+explains the archive and output behavior.
+
 ## Command line
 
 ```sh
@@ -224,7 +241,8 @@ To build from source you need Rust stable with edition 2024:
 
 ```sh
 cargo build --release
-target/release/misterdiagram info drawing.vsdx
+target/release/misterdiagram run --batch tools/ci/two-boxes.json --save two-boxes.vsdx
+target/release/misterdiagram render two-boxes.vsdx --page 1 two-boxes.png
 ```
 
 ### Generate a drawing
@@ -238,13 +256,13 @@ repository root. The built-in network library provides eleven semantic device ma
 # Contributor-original office network, MIT OR Apache-2.0. Run from the repository root.
 set -euo pipefail
 cli="${MISTERDIAGRAM_CLI:-target/debug/misterdiagram}"
-out="${1:-target/office-network}"; image="${2:-docs/images/office-network.png}"
+out="${1:-target/office-network}"; image="${2:-$out/office-network.png}"
 mkdir -p "$out" "$(dirname "$image")"
 args=(--cmd 'stencil.open={"builtin":"network"}')
 names=('Sky Internet' 'Alder Firewall' 'Birch Router' 'Cedar Core' 'Elm Access' 'Fir Access' 'Grove Server' 'Hazel Wi-Fi' 'Iris PC' 'Juniper PC')
 masters=(network.cloud network.firewall network.router network.switch.core network.switch.access network.switch.access compute.server network.wireless_ap compute.desktop compute.desktop)
 for i in "${!names[@]}"; do
-  args+=(--cmd "master.drop={\"master\":\"${masters[$i]}\"}" --cmd "shape.text={\"id\":$((i+1)),\"text\":\"${names[$i]}\"}")
+  args+=(--cmd "master.drop={\"master\":\"${masters[$i]}\",\"text\":\"${names[$i]}\",\"font\":{\"size\":18,\"bold\":true,\"align\":1}}")
 done
 args+=(--cmd 'layout.tree={"root":1,"edges":[[1,2],[2,3],[3,4],[4,7],[4,5],[4,6],[5,9],[6,10],[6,8]],"gutter_x":2,"gutter_y":0.5,"fit_page":true}')
 "$cli" run "${args[@]}" --save "$out/office-network.vsdx"
@@ -254,8 +272,11 @@ args+=(--cmd 'layout.tree={"root":1,"edges":[[1,2],[2,3],[3,4],[4,7],[4,5],[4,6]
 
 ![An invented office network made by the CLI](docs/images/office-network.png)
 
-The same script is [tools/examples/office-network.sh](tools/examples/office-network.sh).
-It saves `target/office-network/office-network.vsdx` and renders the image above.
+The same script is [tools/examples/office-network.sh](tools/examples/office-network.sh). It models
+an internet connection through a firewall and router to a core switch, then branches to access
+switches, Wi-Fi, a server and two PCs. It saves
+`target/office-network/office-network.vsdx` and renders
+`target/office-network/office-network.png`; it does not overwrite the README image.
 Check it with `python3 tools/check-layout.py target/office-network/office-network.vsdx --cli target/debug/misterdiagram --root 1 --fit-page`.
 `run` commits each command separately. Page numbers are one-based in Visio's order (foreground pages first, then background pages), shape IDs are
 document IDs, lengths use inches and angles use radians. `commands` and `describe`

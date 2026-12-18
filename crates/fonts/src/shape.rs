@@ -41,6 +41,16 @@ pub struct ShapeParams<'a> {
 /// (left to right) and clusters are byte offsets into `para`. `map` substitutes characters (All
 /// Caps) without moving clusters. An empty or out-of-bounds range shapes nothing.
 pub fn shape_range(face: &FontFace, para: &str, range: Range<usize>, params: &ShapeParams, map: impl Fn(char) -> char) -> Vec<ShapedGlyph> {
+    shape_range_expanded(face, para, range, params, |c| std::iter::once(map(c)))
+}
+
+/// Shape `para[range]` after replacing each source character with zero or more characters. Every
+/// replacement keeps its source character's byte cluster, so callers may use Unicode case mapping
+/// without changing document character positions.
+pub fn shape_range_expanded<I>(face: &FontFace, para: &str, range: Range<usize>, params: &ShapeParams, map: impl Fn(char) -> I) -> Vec<ShapedGlyph>
+where
+    I: IntoIterator<Item = char>,
+{
     let (Some(pre), Some(text), Some(post)) = (para.get(..range.start), para.get(range.clone()), para.get(range.end..)) else {
         return Vec::new();
     };
@@ -51,7 +61,9 @@ pub fn shape_range(face: &FontFace, para: &str, range: Range<usize>, params: &Sh
         buf.set_pre_context(pre);
         buf.set_post_context(post);
         for (i, c) in text.char_indices() {
-            buf.add(map(c), (range.start + i) as u32);
+            for mapped in map(c) {
+                buf.add(mapped, (range.start + i) as u32);
+            }
         }
         buf.guess_segment_properties();
         if let Some(s) = params.script.and_then(|t| Script::from_iso15924_tag(Tag::new(&t))) {
@@ -80,9 +92,11 @@ pub fn shape_range(face: &FontFace, para: &str, range: Range<usize>, params: &Sh
         let cmap = f.charmap();
         let gm = f.glyph_metrics(Size::unscaled(), face.location());
         for (i, c) in text.char_indices() {
-            let g = cmap.map(map(c)).unwrap_or_default();
-            let adv = gm.advance_width(g).unwrap_or(face.upem as f32 * 0.5);
-            out.push(ShapedGlyph { gid: g.to_u32(), cluster: range.start + i, x_advance: adv.round() as i32, x_offset: 0, y_offset: 0 });
+            for mapped in map(c) {
+                let g = cmap.map(mapped).unwrap_or_default();
+                let adv = gm.advance_width(g).unwrap_or(face.upem as f32 * 0.5);
+                out.push(ShapedGlyph { gid: g.to_u32(), cluster: range.start + i, x_advance: adv.round() as i32, x_offset: 0, y_offset: 0 });
+            }
         }
         if params.rtl {
             out.reverse();
@@ -126,5 +140,23 @@ mod tests {
         assert!(shape_range(&face, para, 6..99, &ShapeParams::default(), |c| c).is_empty());
         // Not a char boundary.
         assert!(shape_range(&face, "سنة", 1..2, &ShapeParams::default(), |c| c).is_empty());
+    }
+
+    #[test]
+    fn expanded_mapping_keeps_source_clusters() {
+        if !crate::test_fonts_available() {
+            return;
+        }
+        let face = FontDb::global().face(DEFAULT_FAMILY, "Regular");
+        let source = "ßﬃ";
+        let expanded = shape_range_expanded(&face, source, 0..source.len(), &ShapeParams::default(), char::to_uppercase);
+        let expected = crate::shape(&face, "SSFFI", &[], |c| c);
+        assert_eq!(
+            expanded.iter().map(|g| (g.gid, g.x_advance, g.x_offset, g.y_offset)).collect::<Vec<_>>(),
+            expected.iter().map(|g| (g.gid, g.x_advance, g.x_offset, g.y_offset)).collect::<Vec<_>>()
+        );
+        assert!(expanded.iter().all(|g| g.cluster == 0 || g.cluster == 'ß'.len_utf8()));
+        assert!(expanded.iter().any(|g| g.cluster == 0));
+        assert!(expanded.iter().any(|g| g.cluster == 'ß'.len_utf8()));
     }
 }

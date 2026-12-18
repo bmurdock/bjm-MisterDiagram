@@ -93,6 +93,24 @@ fn two_boxes_script_has_ink_between_boxes_with_visio_extent() {
     assert!(ink >= 30, "connector ink missing between boxes: {ink}");
 }
 #[test]
+fn bundled_two_boxes_example_creates_a_labelled_diagram() {
+    let out = root().join("target/example-tests/bundled two boxes");
+    std::fs::create_dir_all(&out).unwrap();
+    let batch = root().join("tools/ci/two-boxes.json");
+    let result = Command::new(env!("CARGO_BIN_EXE_misterdiagram"))
+        .args(["run", "--batch"])
+        .arg(batch)
+        .args(["--save"])
+        .arg(out.join("two-boxes.vsdx"))
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "two-boxes.json: {}", String::from_utf8_lossy(&result.stderr));
+    let doc = misterdiagram_vsdx::read(out.join("two-boxes.vsdx")).unwrap();
+    assert_eq!(doc.pages[0].shapes.len(), 3);
+    let text = doc.pages[0].shapes.iter().filter_map(|shape| shape.text.as_ref()).map(|text| text.text()).collect::<String>();
+    assert!(text.contains("Internet router") && text.contains("File server"), "labels missing: {text}");
+}
+#[test]
 fn acceptance_checker_rejects_corrupt_package_without_panic() {
     let out = root().join("target/example-tests/hostile");
     std::fs::create_dir_all(&out).unwrap();
@@ -283,4 +301,14 @@ fn readme_office_network_matches_script_and_pixels() {
     let doc = misterdiagram_vsdx::read(out.join("office-network.vsdx")).unwrap();
     assert_eq!(doc.pages[0].shapes.len(), 19);
     assert_eq!(doc.pages[0].connects.len(), 18);
+    let narrow_width = 640_f64;
+    let scale = narrow_width / f64::from(actual.width());
+    let mut evaluator = misterdiagram_vsdx::evaluate::Evaluator::new(&doc).unwrap();
+    for shape in doc.pages[0].shapes.iter().filter(|shape| shape.id <= 10) {
+        let scope = misterdiagram_vsdx::evaluate::Scope::PageShape { page: doc.pages[0].id, shape: shape.id };
+        let points = evaluator.evaluate(scope, "Char.Size").numeric().unwrap() * 72.;
+        assert!(points >= 18., "{} label uses {points} pt", shape.id);
+        let pixels_at_narrow_width = points * 96. / 72. * scale;
+        assert!(pixels_at_narrow_width >= 12., "{} label is only {pixels_at_narrow_width:.1} px at {narrow_width:.0}px", shape.id);
+    }
 }

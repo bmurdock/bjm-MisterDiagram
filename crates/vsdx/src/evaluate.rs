@@ -88,6 +88,7 @@ pub struct Evaluator<'a> {
     baseline_lookup: std::cell::RefCell<lookup::Baselines<'a>>,
     lookup_ready: bool,
     pub document: &'a Document,
+    page_locations: std::cell::OnceCell<BTreeMap<u32, (usize, &'a misterdiagram_model::Page)>>,
     sheets: BTreeMap<Scope, &'a Sheet>,
     shapes: BTreeMap<Scope, &'a Shape>,
     shape_order: Vec<Scope>,
@@ -178,6 +179,7 @@ impl<'a> Evaluator<'a> {
             diagnostic_serial: 0,
             last_cell: None,
             render_diagnostics: false,
+            page_locations: Default::default(),
             document,
             inheritance: Default::default(),
             baseline_lookup: Default::default(),
@@ -666,6 +668,12 @@ impl<'a> Evaluator<'a> {
     }
     pub fn scopes(&self) -> impl Iterator<Item = Scope> + '_ {
         self.sheets.keys().copied()
+    }
+    /// Page-local shape IDs in ascending order, including descendants. Start
+    /// at the first ID at or above `first` without scanning earlier pages.
+    pub fn page_shape_ids(&self, page: u32, first: u32) -> impl Iterator<Item = u32> + '_ {
+        let key = |shape| Scope::PageShape { page, shape };
+        self.shapes.range(key(first)..=key(u32::MAX)).map(|(_, shape)| shape.id)
     }
     pub fn sheet(&self, scope: Scope) -> Option<&'a Sheet> {
         self.sheets.get(&scope).copied()
@@ -2195,7 +2203,7 @@ fn font_ids(document: &Document) -> Result<BTreeMap<u32, String>, BuildError> {
     let mut theme_bytes = 0usize;
     let mut theme_count = 0usize;
     for (path, part) in &document.parts {
-        if !path.starts_with("visio/theme/") || !path.ends_with(".xml") {
+        if !part.is_theme(path) {
             continue;
         }
         theme_count += 1;

@@ -47,7 +47,7 @@ fn every_bad_geometry_row_is_skipped_without_losing_the_tail() {
         assert_eq!(paths[0].path.elements().len(), 2, "{kind}");
         let (warnings, count) = drawing.take_fallback_warnings();
         assert_eq!(count, 1, "{kind}: {warnings:?}");
-        assert!(warnings[0].contains("page 1 shape 7") && warnings[0].contains("Geometry1.X2"), "{warnings:?}");
+        assert!(warnings[0].contains("page 1 (ID 1) shape 7") && warnings[0].contains("Geometry1.X2"), "{warnings:?}");
     }
 }
 #[test]

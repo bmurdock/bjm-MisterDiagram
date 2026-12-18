@@ -7,6 +7,7 @@ use crate::model::Page;
 use kurbo::{Affine, Rect, Shape as _};
 use misterdiagram_opc::xml::{A, W};
 use misterdiagram_render::scene::{EvaluatedShape, Op};
+use std::collections::BTreeMap;
 
 pub(super) struct Pictures<'a> {
     pub media: &'a mut super::media::Media,
@@ -20,11 +21,13 @@ pub(super) fn write(
     view: Affine,
     warnings: &mut Vec<String>,
     limit: usize,
+    page_names: &BTreeMap<String, usize>,
+    page_number: usize,
     pictures: &mut Pictures<'_>,
 ) -> Result<(), String> {
     let mut id = page.labels.next_id;
     for node in &page.shapes {
-        shape(w, node, &page.connections, &page.labels, view, &mut id, warnings, limit, pictures, 0)?;
+        shape(w, node, &page.connections, &page.labels, view, &mut id, warnings, limit, page_names, page_number, pictures, 0)?;
     }
     Ok(())
 }
@@ -35,6 +38,63 @@ fn next(id: &mut u32) -> Result<u32, String> {
     }
     *id = id.checked_add(1).ok_or("PPTX shape id limit")?;
     Ok(value)
+}
+pub(super) struct LinkTarget {
+    relation: String,
+    internal: bool,
+}
+/// DrawingML click targets use a relationship ID and an action for a slide jump.
+/// https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/a65b76db-6abc-4989-8cd1-baa9a3500f6f
+fn hyperlink(
+    node: &EvaluatedShape,
+    page_names: &BTreeMap<String, usize>,
+    page_number: usize,
+    warnings: &mut Vec<String>,
+    rels: &mut misterdiagram_opc::RelsOut,
+) -> Option<LinkTarget> {
+    let mut target = None;
+    for link in &node.hyperlinks {
+        if target.is_some() {
+            content::warn(
+                warnings,
+                &format!(
+                    "PPTX page {page_number} shape {}: additional hyperlink omitted because DrawingML permits one click target per shape",
+                    node.id
+                ),
+            );
+            continue;
+        }
+        if let Some(url) = link.external_url() {
+            target = Some(LinkTarget { relation: rels.add("hyperlink", &url, true), internal: false });
+            continue;
+        }
+        if let Some(page) = link.internal_page()
+            && let Some(destination) = page_names.get(page)
+        {
+            target = Some(LinkTarget { relation: rels.add("slide", &format!("../slides/slide{destination}.xml"), false), internal: true });
+            continue;
+        }
+        content::warn(
+            warnings,
+            &format!(
+                "PPTX page {page_number} shape {}: hyperlink omitted because its destination is unsupported or no exported page has that name",
+                node.id
+            ),
+        );
+    }
+    target
+}
+pub(super) fn c_nv_pr(w: &mut W, id: u32, name: String, hyperlink: Option<&LinkTarget>) {
+    w.open("p:cNvPr", A::new().a("id", id).a("name", name));
+    if let Some(link) = hyperlink {
+        let attrs = if link.internal {
+            A::new().a("r:id", &link.relation).a("action", "ppaction://hlinksldjump")
+        } else {
+            A::new().a("r:id", &link.relation)
+        };
+        w.empty("a:hlinkClick", attrs);
+    }
+    w.close("p:cNvPr");
 }
 fn group_bounds(node: &EvaluatedShape, connections: &crate::model::connectors::Connections, depth: usize) -> Result<Rect, String> {
     if depth > 128 {
@@ -83,6 +143,8 @@ fn shape(
     id: &mut u32,
     warnings: &mut Vec<String>,
     limit: usize,
+    page_names: &BTreeMap<String, usize>,
+    page_number: usize,
     pictures: &mut Pictures<'_>,
     depth: usize,
 ) -> Result<(), String> {
@@ -101,10 +163,11 @@ fn shape(
     }
     let carrier = node.one_d && connections.targets.get(&node.scope) != connections.ids.get(&node.scope);
     let label = labels.nodes.get(&node.scope).ok_or("PPTX label plan missing")?;
+    let hyperlink = hyperlink(node, page_names, page_number, warnings, pictures.rels);
     if let Some(group_id) = label.group_id {
         w.open0("p:grpSp");
         w.open0("p:nvGrpSpPr");
-        w.empty("p:cNvPr", A::new().a("id", group_id).a("name", format!("Group {}", node.id)));
+        c_nv_pr(w, group_id, format!("Group {}", node.id), hyperlink.as_ref());
         w.empty0("p:cNvGrpSpPr");
         w.empty0("p:nvPr");
         w.close("p:nvGrpSpPr");
@@ -114,7 +177,7 @@ fn shape(
     }
     if node.children_first {
         for child in &node.children {
-            shape(w, child, connections, labels, view, id, warnings, limit, pictures, depth + 1)?;
+            shape(w, child, connections, labels, view, id, warnings, limit, page_names, page_number, pictures, depth + 1)?;
         }
     }
     if !node.hidden_own || connections.attached.contains(&node.scope) {
@@ -128,8 +191,9 @@ fn shape(
         let text = node.text_body.as_ref().zip(node.text_block.as_ref());
         let placement = text.map(|(_, block)| text::placement(block, view)).transpose()?;
         let inline = label.inline;
+        let shape_link = if label.group_id.is_some() { None } else { hyperlink.as_ref() };
         if let Some(route) = connections.routes.get(&node.scope) {
-            super::connectors::write(w, node, route, connections, view)?;
+            super::connectors::write(w, node, route, connections, view, shape_link)?;
             if carrier {
                 let carrier_id = connections.targets.get(&node.scope).ok_or("PPTX carrier id")?;
                 w.open0("p:sp");
@@ -153,10 +217,7 @@ fn shape(
             let bounds = if node.hidden_own { view.transform_rect_bbox(*connections.boxes.get(&node.scope).ok_or("PPTX site box")?) } else { bounds };
             w.open0("p:sp");
             w.open0("p:nvSpPr");
-            w.empty(
-                "p:cNvPr",
-                A::new().a("id", connections.ids.get(&node.scope).ok_or("PPTX shape id missing")?).a("name", format!("Shape {}", node.id)),
-            );
+            c_nv_pr(w, *connections.ids.get(&node.scope).ok_or("PPTX shape id missing")?, format!("Shape {}", node.id), shape_link);
             w.empty0("p:cNvSpPr");
             w.empty0("p:nvPr");
             w.close("p:nvSpPr");
@@ -209,7 +270,7 @@ fn shape(
     }
     if !node.children_first {
         for child in &node.children {
-            shape(w, child, connections, labels, view, id, warnings, limit, pictures, depth + 1)?;
+            shape(w, child, connections, labels, view, id, warnings, limit, page_names, page_number, pictures, depth + 1)?;
         }
     }
     if label.group_id.is_some() {

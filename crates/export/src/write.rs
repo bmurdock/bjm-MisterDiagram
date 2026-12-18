@@ -9,6 +9,7 @@ use misterdiagram_opc::{
     xml::{A, W},
 };
 use misterdiagram_render::scene::{EvaluatedPage, Options, Scene};
+use std::collections::BTreeMap;
 
 mod connectors;
 mod content;
@@ -45,12 +46,19 @@ pub struct Export {
 /// ECMA-376 Part 1, 19.2.1.26 (presentation) and 19.3.1.38 (sld).
 pub fn render(scenes: Vec<EvaluatedPage>, colors: &[Rgba; 12], options: Options) -> Result<Export, String> {
     let mut pixel_budget = misterdiagram_render::scene::SceneBudget::default();
-    let pages = scenes
+    let prepared = scenes
         .into_iter()
         .map(|source| {
             let view = canvas(&source.scene, options)?;
             let pixels = raster_options(&source.scene, options)?;
-            let mut page = Page::with_options(source, pixels, &mut pixel_budget)?;
+            Ok((source, pixels, view))
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    crate::model::foreign_raster_work_limited(prepared.iter().map(|(source, pixels, _)| (source, *pixels)), crate::model::FOREIGN_RASTER_WORK_LIMIT)?;
+    let pages = prepared
+        .into_iter()
+        .map(|(source, pixels, view)| {
+            let mut page = Page::with_options_preflighted(source, pixels, &mut pixel_budget)?;
             page.presentation_canvas = Some(view);
             Ok(page)
         })
@@ -81,6 +89,11 @@ pub(crate) fn render_limited(scenes: &[Page], colors: &[Rgba; 12], options: Opti
     let mut rels = RelsOut::default();
     let master = rels.add("slideMaster", "slideMasters/slideMaster1.xml", false);
     let mut slides = Vec::new();
+    let page_names: BTreeMap<_, _> = scenes
+        .iter()
+        .enumerate()
+        .filter_map(|(index, page)| (!page.canvas.navigation.page_name.is_empty()).then_some((page.canvas.navigation.page_name.clone(), index + 1)))
+        .collect();
     let mut retained = FIXED_STORAGE;
     for (index, scene) in scenes.iter().enumerate() {
         retained = retained.checked_add(SLIDE_METADATA).ok_or("PPTX package limit")?;
@@ -108,6 +121,8 @@ pub(crate) fn render_limited(scenes: &[Page], colors: &[Rgba; 12], options: Opti
             view,
             &mut warnings,
             remaining,
+            &page_names,
+            index + 1,
             &mut shapes::Pictures { media: &mut media, package: &mut pkg, rels: &mut slide_rels, remaining: &mut media_remaining },
         )?;
         retained = retained.checked_add(media_before - media_remaining).ok_or("PPTX package limit")?;
@@ -308,6 +323,54 @@ fn properties(pkg: &mut PackageOut, slides: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use kurbo::Shape as _;
+
+    fn page_with_unframed_foreign() -> misterdiagram_render::scene::EvaluatedPage {
+        let mut doc = misterdiagram_model::skeleton::document(false);
+        doc.pages[0].shapes.push(misterdiagram_model::skeleton::rectangle(1, 1., 1., 2., 1., "").unwrap());
+        let mut page = misterdiagram_render::scene::evaluated::page(&doc, 0, Options::default(), &mut Default::default()).unwrap();
+        let shape = page.shapes.first_mut().unwrap();
+        shape.drawing.ops = vec![misterdiagram_render::scene::Op::Path {
+            even_odd: false,
+            path: kurbo::Rect::new(1., 1., 1.25, 1.25).to_path(1e-5),
+            paint: misterdiagram_render::scene::Paint::Solid(Rgba::BLACK),
+        }];
+        shape.content_start = 0;
+        shape.foreign_end = 1;
+        page
+    }
+
+    fn page_with_clipped_foreign() -> misterdiagram_render::scene::EvaluatedPage {
+        let mut page = page_with_unframed_foreign();
+        let frame = kurbo::Rect::new(1., 1., 1.25, 1.25).to_path(1e-5);
+        page.shapes[0].drawing.ops = vec![
+            misterdiagram_render::scene::Op::Clip { path: frame, even_odd: false },
+            misterdiagram_render::scene::Op::Path {
+                even_odd: false,
+                path: kurbo::Rect::new(1., 1., 1.25, 1.25).to_path(1e-5),
+                paint: misterdiagram_render::scene::Paint::Solid(Rgba::BLACK),
+            },
+            misterdiagram_render::scene::Op::Pop,
+        ];
+        page.shapes[0].foreign_end = 3;
+        page
+    }
+
+    #[test]
+    fn foreign_raster_work_is_checked_across_pages_and_uses_clipped_canvas() {
+        let options = Options::default();
+        let first = page_with_unframed_foreign();
+        let second = first.clone();
+        let (w, h, _) = first.scene.canvas(options).unwrap();
+        let one = usize::from(w) * usize::from(h) * 4;
+        let error = crate::model::foreign_raster_work_limited(std::iter::once((&first, options)), one - 1).unwrap_err();
+        assert_eq!(error, "PPTX foreign raster work limit");
+        let clipped = page_with_clipped_foreign();
+        assert!(crate::model::foreign_raster_work_limited(std::iter::once((&clipped, options)), one - 1).is_ok());
+        let error = crate::model::foreign_raster_work_limited([(&first, options), (&second, options)], one * 2 - 1).unwrap_err();
+        assert_eq!(error, "PPTX foreign raster work limit");
+    }
+
     #[test]
     fn aggregate_xml_budget_is_shared_between_slides() {
         let doc = misterdiagram_model::skeleton::document(false);

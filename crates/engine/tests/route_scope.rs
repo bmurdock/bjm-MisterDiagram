@@ -162,6 +162,22 @@ fn endpoint_edits_update_only_changed_crossing_neighbors() {
     assert!(String::from_utf8_lossy(&shape_xml(o.s.document(), 0, 30)).contains("ArcTo"));
 }
 #[test]
+fn literal_semicircle_away_from_the_crossing_is_not_a_jump() {
+    let mut d = drawing();
+    let h = d.pages[0].shapes.iter_mut().find(|shape| shape.id == 30).unwrap();
+    // Preserve exactly the same semicircle as the jump control, but move its
+    // center off the crossing. The underlying segments still intersect.
+    let rows = &mut h.sheet.sections[0].rows;
+    rows[1].cells[0] = cell("X", 1.6);
+    rows[2].cells[0] = cell("X", 1.8);
+    let mut o = Opened::new(&d, "off-center-arc");
+    let before = shape_xml(o.s.document(), 0, 30);
+    for name in ["BeginX", "EndX"] {
+        run(&mut o.s, "sheet.set", json!({"id":31,"name":name,"value":18}));
+    }
+    assert_eq!(shape_xml(o.s.document(), 0, 30), before);
+}
+#[test]
 fn undo_redo_failed_batch_and_second_edit_keep_scope_local() {
     let mut o = Opened::new(&drawing(), "history");
     let before = o.s.document().clone();

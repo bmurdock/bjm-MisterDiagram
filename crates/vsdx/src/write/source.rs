@@ -8,6 +8,17 @@ pub(super) struct SourceState {
     pub changed: BTreeSet<CellKey>,
     pub contexts: BTreeSet<Scope>,
 }
+
+fn listing_index<'a>(doc: &'a Document, listing: &str, item: &str) -> BTreeMap<u32, &'a XmlElement> {
+    doc.parts
+        .values()
+        .filter(|p| !p.bytes.is_empty())
+        .filter_map(|p| p.xml.as_ref())
+        .find(|e| e.is_visio(listing))
+        .map(|root| super::first_children_by_id(root, item))
+        .unwrap_or_default()
+}
+
 impl SourceState {
     pub fn new(doc: &Document, evaluator: &Evaluator<'_>) -> Result<Self, WriteError> {
         let mut original: BTreeMap<CellKey, std::collections::VecDeque<_>> = BTreeMap::new();
@@ -44,17 +55,11 @@ impl SourceState {
                 }
             }
         }
+        let page_listing = listing_index(doc, "Pages", "Page");
+        let master_listing = listing_index(doc, "Masters", "Master");
         for (kind, path, id) in doc.pages.iter().map(|p| (false, &p.part, p.id)).chain(doc.masters.iter().map(|m| (true, &m.part, m.id))) {
             let parent = if kind { Scope::Master(id) } else { Scope::Page(id) };
-            let listing = if kind { "Masters" } else { "Pages" };
-            let item = if kind { "Master" } else { "Page" };
-            let old = doc
-                .parts
-                .values()
-                .filter(|p| !p.bytes.is_empty())
-                .filter_map(|p| p.xml.as_ref())
-                .find(|e| e.is_visio(listing))
-                .and_then(|e| e.elements().find(|e| e.is_visio(item) && e.attr("ID").and_then(|n| n.parse().ok()) == Some(id)));
+            let old = if kind { master_listing.get(&id).copied() } else { page_listing.get(&id).copied() };
             if let Some(sheet) = old.and_then(|e| e.child("PageSheet")) {
                 sheets.insert(parent, sheet);
             }

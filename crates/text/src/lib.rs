@@ -236,13 +236,21 @@ impl Style {
         }
     }
 }
-fn svg_char(ch: char, upper: bool) -> char {
-    if upper { ch.to_uppercase().next().unwrap_or(ch) } else { ch }
+fn svg_text(chars: &[Cell], upper: bool) -> String {
+    let mut text = String::new();
+    for cell in chars {
+        if upper {
+            text.extend(cell.ch.to_uppercase());
+        } else {
+            text.push(cell.ch);
+        }
+    }
+    text
 }
 fn finish_run(run: &mut GlyphRun, cells: &[Cell]) {
     let chars = cells.get(run.chars.0..run.chars.1).unwrap_or_default();
     run.text = chars.iter().map(|c| c.ch).collect();
-    run.svg.text = chars.iter().map(|c| svg_char(c.ch, run.svg.upper)).collect();
+    run.svg.text = svg_text(chars, run.svg.upper);
 }
 
 /// One character of a paragraph after shaping.
@@ -633,7 +641,11 @@ fn shape_item(
     // Visio SVG advances use unkerned metrics (text/align-1-0 and multiline-wrap).
     let features: Vec<_> = misterdiagram_fonts::feature("-kern").into_iter().collect();
     let params = ShapeParams { features: &features, rtl, script, language: lang };
-    let glyphs = misterdiagram_fonts::shape_range(face, text, b0..b1, &params, |ch| if upper { ch.to_uppercase().next().unwrap_or(ch) } else { ch });
+    let glyphs = if upper {
+        misterdiagram_fonts::shape_range_expanded(face, text, b0..b1, &params, char::to_uppercase)
+    } else {
+        misterdiagram_fonts::shape_range(face, text, b0..b1, &params, |ch| ch)
+    };
     let upem = face.upem.max(1.0);
     let scale_of = |cell: &Cell| {
         let st = styles.get(cell.style);

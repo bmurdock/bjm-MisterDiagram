@@ -21,12 +21,7 @@ import zlib
 
 TIMEOUT = 300
 REPLY_TIMEOUT = 120
-BATCH = [
-    {'command': 'stencil.open', 'params': {'builtin': 'network'}},
-    {'command': 'master.drop', 'params': {'master': 'network.router', 'x': 2, 'y': 4}, 'as': 'a'},
-    {'command': 'master.drop', 'params': {'master': 'compute.server', 'x': 5, 'y': 4}, 'as': 'b'},
-    {'command': 'connector.add', 'params': {'from': '$a', 'to': '$b'}, 'as': 'c'},
-]
+BATCH = json.loads((Path(__file__).with_name('two-boxes.json')).read_text(encoding='utf-8'))['commands']
 failures = []
 
 
@@ -116,7 +111,7 @@ def mcp_session(binary, work, version):
         names = {t['name'] for t in request('tools/list', {})['tools']}
         check('mcp tools/list', {'batch', 'save', 'render', 'run_command', 'inspect_document'} <= names and len(names) >= 16, str(sorted(names)))
         result = tool('batch', commands=[{'command': 'file.new', 'params': {}}] + BATCH)
-        check('mcp batch', result.get('references', {}).keys() >= {'a', 'b', 'c'}, json.dumps(result)[:300])
+        check('mcp batch', result.get('references', {}).keys() >= {'router', 'server'}, json.dumps(result)[:300])
         saved = tool('save', path='mcp.vsdx')
         check('mcp save', (work / 'mcp.vsdx').is_file() and saved.get('warning_count') == 0, json.dumps(saved)[:300])
     except Exception as error:  # report, then still close the session

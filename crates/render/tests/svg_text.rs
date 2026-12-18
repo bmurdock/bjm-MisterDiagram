@@ -17,6 +17,7 @@ fn scene(body: &TextBody) -> Scene {
     .unwrap();
     Scene {
         fit_empty: false,
+        navigation: Default::default(),
         pdf_strokes: Default::default(),
         warnings: vec![],
         ops: vec![Op::Text { layout, export_bounds: None, transform: Affine::scale_non_uniform(1. / 72., -1. / 72.) }],
@@ -61,6 +62,48 @@ fn editable_lines_requested_fonts_styles_and_outlines() {
         pdf::render(&[scene], Options { text_outlines: true, ..Default::default() }).unwrap()
     );
 }
+
+#[test]
+fn editable_svg_keeps_full_unicode_caps_expansions() {
+    for caps in [Caps::All, Caps::Small] {
+        let mut body = TextBody::default();
+        body.paragraphs.push(Paragraph::new("straße\tﬃ"));
+        body.paragraphs[0].runs[0].props = RunProps { caps: Some(caps), size: Some(12.), ..Default::default() };
+        let scene = scene(&body);
+        let xml = xml(&scene);
+        assert!(xml.contains("STRASSE"), "{xml}");
+        assert!(xml.contains("FFI"), "{xml}");
+        assert!(!xml.contains("STRASE"), "{xml}");
+        let doc = resvg::usvg::roxmltree::Document::parse(&xml).unwrap();
+        assert!(doc.descendants().any(|node| node.is_text() && node.text() == Some("STRASSE")));
+        assert!(doc.descendants().any(|node| node.is_text() && node.text().is_some_and(|text| text.starts_with("FFI"))));
+    }
+}
+
+#[test]
+fn unicode_caps_expansion_keeps_rtl_tab_positioning_on_source_cells() {
+    let mut body = TextBody::default();
+    body.paragraphs.push(Paragraph::new("straße\tאב"));
+    body.paragraphs[0].runs[0].props = RunProps { caps: Some(Caps::All), size: Some(12.), ..Default::default() };
+    body.paragraphs[0].props.rtl = Some(true);
+    let scene = scene(&body);
+    let Op::Text { layout, .. } = &scene.ops[0] else { panic!("text scene") };
+    let xml = xml(&scene);
+    let doc = resvg::usvg::roxmltree::Document::parse(&xml).unwrap();
+    let root_x: f64 = doc.descendants().find(|node| node.has_tag_name("text")).unwrap().attribute("x").unwrap().parse().unwrap();
+    let contents = doc.descendants().find(|node| node.is_text() && node.text().is_some_and(|text| text.contains("STRASSE"))).unwrap();
+    let dx: f64 = contents.parent().unwrap().attribute("dx").unwrap().parse().unwrap();
+    let source_x = layout.lines[0].edges.iter().take("straße".chars().count()).map(|edge| edge.0).reduce(f64::min).unwrap();
+    let first = layout.runs.first().unwrap();
+    let features: Vec<_> = misterdiagram_fonts::feature("-kern").into_iter().collect();
+    let cursor = root_x
+        + misterdiagram_fonts::shape(&first.face, &first.svg.text, &features, |ch| ch).iter().map(|glyph| f64::from(glyph.x_advance)).sum::<f64>()
+            * first.size
+            / first.face.upem.max(1.)
+        + first.svg.spacing * first.svg.text.chars().count() as f64;
+    assert!((cursor + dx - source_x).abs() < 1e-9, "{xml}");
+}
+
 #[test]
 fn escaped_controls_unknown_font_symbols_rotation_and_flip() {
     let mut body = TextBody::default();

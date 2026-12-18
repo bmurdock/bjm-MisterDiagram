@@ -10,14 +10,29 @@ fn output(out: &mut impl Write, value: &impl serde::Serialize) -> Result<(), Str
     writeln!(out).map_err(|e| e.to_string())
 }
 fn text(arg: &OsString) -> Result<&str, String> {
-    arg.to_str().ok_or_else(|| "command argument must be UTF-8".into())
+    arg.to_str().ok_or_else(|| "usage: command argument must be UTF-8".into())
+}
+fn command_spec(id: &str) -> Result<&'static misterdiagram_engine::cmd::CommandSpec, String> {
+    misterdiagram_engine::find_command(id).ok_or_else(|| {
+        let preview: String = id.chars().take(256).collect();
+        format!("usage: unknown command {}. See misterdiagram commands --list", super::info_field(&preview))
+    })
 }
 /// List schemas directly from the engine registry.
 pub fn commands(args: &[OsString], out: &mut impl Write) -> Result<(), String> {
-    if args.len() != 1 {
-        return Err("usage: commands".into());
+    match args {
+        [_] => output(out, &Session::new().commands()),
+        [_, flag] if flag == "--list" => {
+            let mut specs: Vec<_> = misterdiagram_engine::command_specs().iter().collect();
+            specs.sort_unstable_by_key(|spec| spec.id);
+            for spec in specs {
+                if spec.label == spec.id { writeln!(out, "{}", spec.id) } else { writeln!(out, "{}  {}", spec.id, spec.label) }
+                    .map_err(|e| e.to_string())?;
+            }
+            Ok(())
+        }
+        _ => Err("usage: commands [--list]".into()),
     }
-    output(out, &Session::new().commands())
 }
 /// Describe one registered command and its JSON params schema.
 pub fn describe(args: &[OsString], out: &mut impl Write) -> Result<(), String> {
@@ -26,7 +41,7 @@ pub fn describe(args: &[OsString], out: &mut impl Write) -> Result<(), String> {
     }
     let id = text(args.get(1).ok_or("missing command ID")?)?;
     let session = Session::new();
-    let spec = misterdiagram_engine::cmd::find_command(id).ok_or_else(|| format!("unknown command {id}"))?;
+    let spec = command_spec(id)?;
     output(out, &spec.info(&session))
 }
 /// Execute a bounded sequence in one session, with optional open and final save.
@@ -62,11 +77,9 @@ pub fn run(args: &[OsString], out: &mut impl Write, memory: MemoryLimits, stenci
                 if command.len() > 1024 * 1024 {
                     return Err("command byte limit".into());
                 }
-                let (id, params) = command.split_once('=').ok_or("command must be ID=JSON")?;
-                if misterdiagram_engine::cmd::find_command(id).is_none() {
-                    return Err(format!("unknown command {id}"));
-                }
-                let params = serde_json::from_str(params).map_err(|e| format!("invalid command JSON: {e}"))?;
+                let (id, params) = command.split_once('=').ok_or("usage: --cmd requires ID=JSON")?;
+                command_spec(id)?;
+                let params = serde_json::from_str(params).map_err(|e| format!("usage: invalid command JSON: {e}"))?;
                 commands.push((id, params));
             }
             _ => {
@@ -92,6 +105,12 @@ pub fn run(args: &[OsString], out: &mut impl Write, memory: MemoryLimits, stenci
     if let Some(path) = save {
         let value = session.execute("file.save", &json!({"path":path})).map_err(|e| e.to_string())?;
         output(out, &json!({"command":"file.save","result":value}))?;
+    }
+    if session.has_unsaved_changes() {
+        let _ = writeln!(
+            std::io::stderr().lock(),
+            "warning: session ended with unsaved changes. Re-run with --save drawing.vsdx to keep the editable drawing."
+        );
     }
     Ok(())
 }
@@ -135,7 +154,7 @@ pub fn convert(args: &[OsString], out: &mut impl Write, memory: MemoryLimits) ->
     let command = match extension.as_str() {
         "vsdx" | "vssx" | "vstx" => "file.save",
         "png" | "svg" | "pdf" | "pptx" => "file.export",
-        _ => return Err("convert output must be vsdx, vssx, vstx, png, svg, pdf or pptx".into()),
+        _ => return Err("usage: convert output must be vsdx, vssx, vstx, png, svg, pdf or pptx".into()),
     };
     if fit && command != "file.export" {
         return Err("usage: --fit requires PNG, SVG, PDF or PPTX output".into());

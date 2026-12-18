@@ -152,6 +152,7 @@ fn hostile_background_coordinates_are_rejected_by_every_backend() {
     for bad in [f64::NAN, f64::INFINITY, 1e9] {
         let s = scene::Scene {
             fit_empty: false,
+            navigation: Default::default(),
             pdf_strokes: Default::default(),
             warnings: vec![],
             ops: vec![Op::TextBackground { rect: Rect::new(bad, 0., 1., 1.), transform: Affine::IDENTITY, color: Rgba::BLACK }],

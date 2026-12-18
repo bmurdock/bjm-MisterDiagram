@@ -142,6 +142,40 @@ fn nested_contours_are_named_substitution_with_unfilled_hole() {
 }
 
 #[test]
+fn unpainted_contours_skip_fill_rule_analysis() {
+    use kurbo::{Rect, Shape as _};
+    let mut doc = skeleton::document(false);
+    doc.pages[0].shapes.push(skeleton::rectangle(1, 1., 1., 3., 3., "").unwrap());
+    let mut page = misterdiagram_render::scene::evaluated::page(&doc, 0, Options::default(), &mut Default::default()).unwrap();
+    let flags = page.shapes[0].sections[0].flags;
+    page.shapes[0].paint = None;
+    page.shapes[0].sections = (0..2049)
+        .map(|index| {
+            let inset = f64::from(index) / 4098.;
+            misterdiagram_geom::GeometryPath { path: Rect::new(inset, inset, 3. - inset, 3. - inset).to_path(1e-5), flags }
+        })
+        .collect();
+    assert!(misterdiagram_export::model::Page::from_evaluated(page).is_ok());
+}
+
+#[test]
+fn excessive_contour_winding_work_is_refused() {
+    use kurbo::{Rect, Shape as _};
+    let mut doc = skeleton::document(false);
+    doc.pages[0].shapes.push(skeleton::rectangle(1, 1., 1., 3., 3., "").unwrap());
+    let mut page = misterdiagram_render::scene::evaluated::page(&doc, 0, Options::default(), &mut Default::default()).unwrap();
+    let flags = page.shapes[0].sections[0].flags;
+    page.shapes[0].sections = (0..400)
+        .map(|index| {
+            let inset = f64::from(index) * 0.003;
+            misterdiagram_geom::GeometryPath { path: Rect::new(inset, inset, 3. - inset, 3. - inset).to_path(1e-5), flags }
+        })
+        .collect();
+    let result = misterdiagram_export::model::Page::from_evaluated(page);
+    assert!(matches!(result, Err(ref error) if error == "PPTX contour winding limit"));
+}
+
+#[test]
 fn non_square_gradients_keep_direction_and_rotated_stop_domain() {
     // A local 45-degree ramp in a 2x1 box has scalar normal (1/2,1).
     for (angle, rotation, flip, expected, domain) in [

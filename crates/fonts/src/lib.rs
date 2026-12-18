@@ -19,7 +19,7 @@ pub use harfrust::Feature;
 use harfrust::Tag;
 pub use kurbo::BezPath;
 pub use script::{FontSlot, ScriptTag};
-pub use shape::{ShapeParams, ShapedGlyph, shape_range};
+pub use shape::{ShapeParams, ShapedGlyph, shape_range, shape_range_expanded};
 
 /// A font from the optional craft-fonts build input (https://github.com/storytold/craft-fonts;
 /// empty unless built with `CRAFT_FONTS_DIR`, see `build.rs`).

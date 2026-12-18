@@ -156,13 +156,13 @@ fn text_limited(out: &mut String, layout: &TextLayout, m: Affine, names: FontNam
                 continue;
             }
             let mut ci = run.chars.0;
-            for fragment in run.svg.text.split('\t') {
+            for (source, fragment) in run.text.split('\t').zip(run.svg.text.split('\t')) {
                 if !fragment.is_empty() {
                     let rx = if run.cells.is_empty() {
                         run.glyphs.first().map_or(cursor, |g| g.1)
                     } else {
                         ci.checked_sub(line.start)
-                            .map(|k| line.edges.iter().skip(k).take(fragment.chars().count()).map(|e| e.0).reduce(f64::min).unwrap_or(cursor))
+                            .map(|k| line.edges.iter().skip(k).take(source.chars().count()).map(|e| e.0).reduce(f64::min).unwrap_or(cursor))
                             .unwrap_or(cursor)
                     };
                     room(out, &run.svg.family, fragment, limit)?;
@@ -183,7 +183,9 @@ fn text_limited(out: &mut String, layout: &TextLayout, m: Affine, names: FontNam
                     out.push_str("</tspan>");
                     cursor = rx + advance(run, fragment);
                 }
-                ci = ci.saturating_add(fragment.chars().count()).saturating_add(1);
+                // Unicode case mapping may expand a source character (ß → SS, ﬃ → FFI).
+                // SVG positioning remains indexed by the document's original characters.
+                ci = ci.saturating_add(source.chars().count()).saturating_add(1);
             }
         }
         if i != 0 {

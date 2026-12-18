@@ -33,7 +33,7 @@ strict edits restore their snapshot; batch and composition discard the candidate
 This includes `engine.execute` delegation and orchestration outside strict edits.
 MCP adds a per-message backstop: an escaped panic logs to stderr and returns
 JSON-RPC -32603 with the request id (null if absent), then continues serving.
-External files already written remain external side effects.
+Save or export a file in a separate call after an edit batch succeeds.
 
 Recovery tests use real stdio and the unchanged package-comparison masks:
 
@@ -54,7 +54,8 @@ seventeen tools and their JSON Schemas. Each example below is the `params` of a
 {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_commands","arguments":{}}}
 ```
 
-Results have one JSON-encoded text content item and `isError: false`. Tool
+Successful calls return a JSON-encoded text content item and `isError: false`. A render with
+`thumbnail: true` also returns a PNG image content item. Tool
 failures return `isError: true` with an error message; protocol errors use the
 JSON-RPC error member. Older protocol revisions 2025-03-26 and 2024-11-05 are
 also recognized. The existing ping and resource discovery methods remain.
@@ -68,7 +69,7 @@ page. Every mutating command uses the engine's strict write-and-reimport path.
 | Tool | Worked call (`params`) | Result or effect |
 | --- | --- | --- |
 | open | `{"name":"open","arguments":{"path":"drawing.vsdx"}}` | Replaces the active document; returns page count and macro-removal flag. |
-| save | `{"name":"save","arguments":{"path":"drawing.vsdx"}}` | Saves VSDX, VSSX or VSTX by extension; returns bytes and warnings. |
+| save | `{"name":"save","arguments":{"path":"drawing.vsdx"}}` | Saves VSDX, VSSX or VSTX by extension; returns the absolute destination, byte count and warnings. |
 | export | `{"name":"export","arguments":{"path":"drawing.svg","page":1}}` | VSDX, PNG, SVG, PDF or PPTX by extension. VSDX takes only path. Image/PDF exports accept `fit: true` and optional `margin: "5 mm"`. PDF and PPTX without page include foreground pages. SVG defaults to editable text; `text_outlines: true` preserves glyph paths; `font_names: "exact"` names only the document face (`"fallback"` is the default). |
 | render | `{"name":"render","arguments":{"path":"drawing.png","page":1,"scale":2}}` | Renders PNG, SVG, PDF or PPTX; scale controls raster output. `fit: true` uses the foreground drawing crop; optional `margin` is a physical measurement string. SVG defaults to editable text; optional boolean `text_outlines` selects glyph paths; `font_names` accepts `"fallback"` (default) or `"exact"` for the document face alone. |
 | list_commands | `{"name":"list_commands","arguments":{}}` | Compact IDs, labels, parameter names and required names. Pass `ids` for selected full schemas or `detail:"full"` for all schemas. |
@@ -112,8 +113,13 @@ digits, underscores, periods or hyphens, are case-sensitive and resolve in order
 Any successful command returning an `id` can be named, including grouped master
 drops. The result includes `references`, a name-to-ID object, alongside `results`.
 Unknown names, duplicates and naming a command without an ID fail the whole batch
-with the item index. References are local to one batch. Text is literal except
-that a leading `$$` loses one `$`, so `$$cost` produces `$cost`; `$cedar` in a text
+with the item index. References are local to one batch. A shape reference belongs
+to its original page. After switching or reordering pages, supply that page's
+current ordinal when needed. Deleting a shape or page invalidates references
+to it and its descendants, even if an ID is reused. Replacing the document or
+successfully moving through undo/redo history invalidates all earlier shape
+references. A named page ID appears in the result but cannot stand in for a shape.
+Text is literal except that a leading `$$` loses one `$`, so `$$cost` produces `$cost`; `$cedar` in a text
 parameter remains text. Nested batches are rejected; combine their command lists
 into one batch. The engine command `engine.batch` exposes the same contract.
 
@@ -134,9 +140,8 @@ census only when the reader proves identical source, DOM, Shapes and Connects
 allocations. Detached contents and metadata remain charged; per-file checks and
 all ceilings are unchanged. An oversized snapshot fails with `batch undo snapshot exceeds retained budget` and
 the actual history-byte or fixed-node bound. Inventory rollback refusals also
-explain that opening stencils in their own call avoids that extra retention. Files already written
-by save/export commands are external side effects and are not removed on a
-later failure. Prefer saving after a successful batch. This transaction wrapper
+explain that opening stencils in their own call avoids that extra retention. A batch rejects `file.save` and `file.export`, including calls delegated through
+`engine.execute`. Save or export the finished document after the batch succeeds. This transaction wrapper
 does not implement the deferred-publication optimization shelved under #39.
 
 Engine control methods `engine.execute`, `engine.commands`, `document.inspect`
@@ -175,13 +180,23 @@ Filtering happens before shape details consume the inspection budget. Targeted
 `find`/`ids` queries omit page layers and include only page Connects touching the
 returned shapes.
 
+An outline that reaches the size limit includes `next_cursor`. To browse the next chunk,
+pass its value as `cursor` with the same page, find, ids and cells filters. For example,
+start with `inspect_document {"page":1,"limit":50}`. Continue until a reply omits
+`next_cursor`. An edit invalidates the cursor. The optional limit accepts 1 to 1,000
+shapes or empty pages. When a single name or label exceeds the available space, the
+outline identifies abbreviated fields in `truncated_fields`. A label beyond the text
+evaluation limit is marked with `text_omitted`. A partial selection reports `total_ids`;
+walk the unfiltered outline to find all rows marked `selected: true`. When only part
+of the routing warning list fits, `route_warning_count` gives the total.
+
 The MCP `list_commands` tool, `run_command` command listing and `batch` items
 default to `detail:"summary"` when neither `detail` nor `ids` is supplied. Each summary has `id`, `label`, `params` (names in schema
 order) and `required`; disabled commands also have `enabled:false` and a reason.
 Pass 1 to 128 command `ids` for full schemas in that order, optionally with
 `detail:"summary"`. Pass `detail:"full"` for all full schemas. Unknown IDs are errors.
 Engine `engine.commands`, CLI
-`commands`/`describe`, and command resources retain full schemas by default.
+`commands`/`describe`, and command resources retain full schemas by default. Use `misterdiagram commands --list` for a readable CLI catalog.
 
 Cheap lookups: list command IDs once, fetch only the schemas you need with `ids`,
 outline a page, `find` a label, then read `style` before copying formatting.
@@ -190,17 +205,17 @@ Inspection has a 65,536-byte (64 KiB) serialized JSON budget. Every MCP tool
 result, including errors, has a 1,048,576-byte (1 MiB) serialized content-envelope
 budget, including JSON escaping. Exceeding either budget returns an error naming
 the applicable `page`, `find`, `ids`, `cells`, `sections`, `query`/`limit` filters or batch size.
-Results are never silently truncated. Select fewer sections or a single shape,
+Compact outlines paginate. For detailed inspections, select fewer sections or a single shape,
 or split a large batch. The engine checks the escaped-result budget before
 publishing session changes, so oversized command and batch results roll back
-in-memory state. Files already written remain external side effects. The engine
+in-memory state. The engine
 reserves 64 bytes for the transport envelope inside the same 1 MiB allowance.
 
-Legacy JSON-RPC arrays reserve reply space before dispatch. Each non-ping
-request reserves up to 1 MiB plus framing and its request ID. If the reservation
-exceeds the 4 MiB frame, the server rejects the array before executing any
-request. Split the array or use the `batch` tool for an atomic sequence of engine
-commands.
+Individual tool calls and legacy JSON-RPC arrays reserve reply space before
+dispatch. Each non-ping request reserves up to 1 MiB plus framing and its
+escaped request ID. If the reservation exceeds the 4 MiB frame, the server
+rejects the call or array before executing any request. Shorten the ID, split
+the array or use the `batch` tool for an atomic sequence of engine commands.
 
 Resources `misterdiagram://document` and `misterdiagram://commands` return these
 same engine queries. The Python example and real stdio regression are runnable:
@@ -370,7 +385,9 @@ its ordinary boxes and headings; a, c and d pass. These boxes are not containers
 
 Use MCP for interactive edits, inspection and the render-and-look loop. Use
 `render` for previews; use `export` for deliverables. Both reach the same export
-engine, but naming the intent makes a tool transcript easier to follow.
+engine. Save, export and render results include an absolute destination path. To display
+a preview inside the client, call `render` with `thumbnail: true` and a PNG, SVG or PDF
+destination. For a multipage PDF the thumbnail shows the first exported page.
 `list_commands` with `ids` or `detail:"full"` returns each command's `params`
 as a JSON schema object. Its default summary returns parameter names. Every schema parameter
 has a description stating its units and coordinate anchor where applicable.
@@ -398,16 +415,13 @@ The error tells callers to pass `discard: true` when replacement is intentional.
 A fresh session is clean. Saving a complete document marks its revision clean.
 Saving a drawing as a `.vssx` stencil copy leaves its drawing path and unsaved
 status intact. If the copy replaces the open drawing itself, the drawing is
-marked unsaved. Undo and redo
+marked unsaved. The save result reports retained masters and omitted drawing content
+when projecting a drawing to a stencil. Macro removal is reported on save. Undo and redo
 track the saved revision, and inspection, previews and external stencil loading
 do not mark the drawing dirty. The guard state lives only in the session and is
 never written into the document.
-If a transaction returns an operation error after a save has written a file, the
-restored in-memory document is conservatively marked unsaved. Panic recovery
-restores revision/save bookkeeping exactly along with the rest of the session.
-Neither path can roll back external file writes. The operation-error protection
-prevents a later new/open from discarding content that the save overwrote.
-Save the restored document, or explicitly discard it, to clear that protection.
+A rejected batch preserves the prior saved revision and any existing destination file.
+
 
 
 The Brief 27 final joint acceptance retains 18/80/20 Connects and every route
@@ -420,11 +434,11 @@ and heading hits; these ordinary shapes do not gain container semantics.
 Successful engine command results, including CLI commands and MCP `run_command`
 and `batch`, include `route_warnings` when the session contains degraded routes.
 The field is omitted when empty. Each entry contains `page` (the saved page ID,
-not the one-based command page ordinal), `connector` (shape ID), and `limit`
+for compatibility), `page_ordinal` (the one-based page selector for commands), `connector` (shape ID), and `limit`
 (the named routing work bound). For example:
 
 ```json
-{"route_warnings":[{"page":0,"connector":261,"limit":"route obstacle count limit"}]}
+{"route_warnings":[{"page":0,"page_ordinal":1,"connector":261,"limit":"route obstacle count limit"}]}
 ```
 
 Capacity exhaustion publishes a connected obstacle-free fallback route. Invalid
@@ -497,6 +511,20 @@ until opened or saved, and the built-in library retains `builtin:network`.
 Files found by name pass the same per-file and session memory checks as explicit
 paths. The search setting persists across document replacement.
 
+### Links and PDF navigation
+
+SVG, PDF and PowerPoint preserve supported HTTP and HTTPS shape links. PDF and
+PowerPoint can also jump to a named page included in the same export. Check
+`warnings` for destinations the selected format or page set could not retain.
+A standalone SVG represents one page. Each shape keeps its first supported web
+link. Additional links produce a warning whether text is editable or outlined.
+
+PDF page bookmarks use the drawing's page names. Visible labels have a tagged
+reading order from top to bottom, then left to right, independent of paint order.
+When a metafile contains usable Unicode, its original glyph outlines retain their
+appearance and its text is available for search. Warnings identify symbol-font or
+glyph-index records that have to remain outlines.
+
 ### Drawing crop and export margins
 
 `render`, `export`, and `file.export` accept boolean `fit` (default false) and
@@ -527,6 +555,14 @@ single outer weight, and alternate fills are approximate. Foreign objects are
 embedded PNG pictures, preserving the renderer's pixels and clipping. Preset connectors carry explicit site attachments. Line jumps are dropped and
 routes beyond the preset family are fitted, with warnings. The native PowerPoint
 open, render and drag acceptance check remains pending.
+
+PPTX export checks temporary foreign-object rasters across the presentation
+before rendering. The total allowance is 256 MiB at four bytes per pixel.
+Clipped objects use the visible frame bounds plus a sampling margin. Images
+that can be embedded directly use no temporary raster allowance. For complex
+fills, each painted shape allows up to 2,048 contours and 262,144 path elements
+visited by winding tests. If an export hits a limit, export a single page or
+simplify the affected image or filled shape.
 
 Fresh MCP acceptance for the office, SAN and fabric witnesses is available through `tools/mcp/export_acceptance.py`. It writes local package, model, text and glue results under `corpus/_state/m5-export/`; PowerPoint and Visio acceptance are separate.
 

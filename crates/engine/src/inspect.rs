@@ -6,6 +6,7 @@ use misterdiagram_vsdx::evaluate::{Evaluator, Scope};
 use serde_json::{Map, Value, json};
 
 mod commands;
+mod outline;
 mod style;
 pub(crate) use commands::commands;
 
@@ -24,6 +25,7 @@ pub(crate) fn execute(s: &mut Session, p: &Value) -> Result<Value> {
 
 // Charge serialized entries before retaining them in a response. Leave room for
 // the MCP text-content envelope, which escapes the JSON a second time.
+#[derive(Clone, Copy)]
 struct Budget(usize);
 impl std::io::Write for Budget {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
@@ -161,22 +163,6 @@ fn summary(e: &mut Evaluator<'_>, scope: Scope, filter: &Filter, links: &[Connec
     let id = shape.id;
     let r = bounds(e, scope)?;
     let mut value = json!({"id":id,"bounds":{"x":r.x0,"y":r.y0,"width":r.width(),"height":r.height()}});
-    if filter.has("outline") {
-        value = json!({"id":id,"bounds":[round4(r.x0),round4(r.y0),round4(r.width()),round4(r.height())]});
-        if !shape.name_u.is_empty() {
-            value["name"] = json!(shape.name_u);
-        }
-        if let Some(master) = shape.master {
-            value["master"] = json!(master);
-        }
-        if shape.shape_type.as_deref().is_some_and(|kind| kind != "Shape") {
-            value["type"] = json!(shape.shape_type);
-        }
-        let text = e.text_body(scope).map_err(operation)?.text();
-        if !text.is_empty() {
-            value["text"] = json!(text);
-        }
-    }
     if !filter.minimal {
         value["name"] = json!(shape.name);
         value["name_u"] = json!(shape.name_u);
@@ -222,14 +208,22 @@ fn summary(e: &mut Evaluator<'_>, scope: Scope, filter: &Filter, links: &[Connec
         value["style"] = resolved;
     }
     if filter.has("cells") || filter.cells_present {
-        for name in &filter.requested {
-            if e.cell(scope, name).is_none() {
-                return Err(operation(format!("cell not found: {name}")));
-            }
-        }
-        value["cells"] = cells(e, scope, filter.requested.clone(), budget)?;
+        value["cells"] = requested_cells(e, scope, filter, budget)?;
     }
     Ok(value)
+}
+fn requested_cells(e: &mut Evaluator<'_>, scope: Scope, filter: &Filter, budget: &mut Budget) -> Result<Value> {
+    for name in &filter.requested {
+        if e.cell(scope, name).is_none() {
+            return Err(operation(format!("cell not found: {name}")));
+        }
+    }
+    cells(e, scope, filter.requested.clone(), budget)
+}
+fn matches_find(e: &mut Evaluator<'_>, scope: Scope, find: Option<&str>) -> Result<bool> {
+    let Some(find) = find else { return Ok(true) };
+    Ok(e.shape(scope).is_some_and(|shape| folded(&shape.name_u).contains(find))
+        || folded(&e.text_body(scope).map_err(operation)?.text()).contains(find))
 }
 fn round4(n: f64) -> f64 {
     (n * 10000.).round() / 10000.
@@ -276,10 +270,25 @@ pub(crate) fn document(s: &mut Session, p: &Value) -> Result<Value> {
         _ => return Err(operation("ids must contain 1 through 256 shape ids")),
     };
     let find = p.get("find").and_then(Value::as_str).map(folded);
+    if !filter.has("outline") && (p.get("cursor").is_some() || p.get("limit").is_some()) {
+        return Err(operation("cursor and limit require outline inspection"));
+    }
     let targeted = ids.is_some() || find.is_some();
     let themes = misterdiagram_theme::Themes::from_document(&s.document).map_err(operation)?;
     let mut e = Evaluator::new(&s.document).map_err(operation)?.with_theme_host(&themes).with_text_host(&misterdiagram_text::Host);
     e = e.with_cached_fallback();
+    // Validate the complete request even if the first response is paginated.
+    if let Some(ids) = &ids {
+        let page = page_filter.and_then(|i| s.document.pages.get(i)).ok_or_else(|| operation("ids requires page"))?.id;
+        for &shape in ids {
+            if e.shape(Scope::PageShape { page, shape }).is_none() {
+                return Err(operation(format!("shape not found: {shape}")));
+            }
+        }
+    }
+    if filter.has("outline") {
+        return outline::document(s, p, &mut e, &filter, page_filter, ids.as_deref(), find.as_deref());
+    }
     let mut budget = Budget(64 * 1024);
     let mut pages = Vec::new();
     for (ordinal, (index, page)) in s.document.page_order().enumerate() {
@@ -287,62 +296,28 @@ pub(crate) fn document(s: &mut Session, p: &Value) -> Result<Value> {
             continue;
         }
         let mut shapes = Vec::new();
-        let mut scopes = e.scopes().filter(|v| matches!(v, Scope::PageShape {page: id,..} if *id == page.id)).collect::<Vec<_>>();
-        if let Some(ids) = &ids {
-            scopes = ids
-                .iter()
-                .map(|id| {
-                    scopes
-                        .iter()
-                        .find(|scope| matches!(scope, Scope::PageShape {shape, ..} if shape == id))
-                        .copied()
-                        .ok_or_else(|| operation(format!("shape not found: {id}")))
-                })
-                .collect::<Result<Vec<_>>>()?;
-        }
-        for scope in scopes {
-            if let Some(find) = &find {
-                let name_matches = e.shape(scope).is_some_and(|shape| folded(&shape.name_u).contains(find));
-                if !name_matches && !folded(&e.text_body(scope).map_err(operation)?.text()).contains(find) {
-                    continue;
-                }
+        let page_ids;
+        let ids = match &ids {
+            Some(ids) => ids,
+            None => {
+                page_ids = e.page_shape_ids(page.id, 0).collect::<Vec<_>>();
+                &page_ids
+            }
+        };
+        for &shape in ids {
+            let scope = Scope::PageShape { page: page.id, shape };
+            if !matches_find(&mut e, scope, find.as_deref())? {
+                continue;
             }
             let value = summary(&mut e, scope, &filter, &page.connects, &mut budget)?;
             shapes.push(value);
         }
-        let mut value = if filter.has("outline") {
-            let mut links = Vec::new();
-            let mut linked = std::collections::BTreeSet::new();
-            for shape in &shapes {
-                if !linked.insert(shape["id"].as_u64()) {
-                    continue;
-                }
-                let mut link = json!({"id":shape["id"]});
-                for c in page.connects.iter().filter(|c| Some(u64::from(c.from_sheet)) == shape["id"].as_u64()) {
-                    let end = match c.from_cell.as_deref() {
-                        Some("BeginX" | "BeginY") => "begin",
-                        Some("EndX" | "EndY") => "end",
-                        _ => continue,
-                    };
-                    link[end] = json!(c.to_sheet);
-                }
-                if link.as_object().is_some_and(|v| v.len() > 1) {
-                    budget.charge(&link)?;
-                    links.push(link);
-                }
-            }
-            let header = json!({"page":ordinal+1,"id":page.id,"name":page.name});
-            budget.charge(&header)?;
-            json!({"page":ordinal+1,"id":page.id,"name":page.name,"links":links})
-        } else {
-            let mut header = json!({"page":ordinal+1,"id":page.id,"name":page.name,"name_u":page.name_u});
-            let layers = if targeted { None } else { Some(section(&mut e, Scope::Page(page.id), "Layer", &mut budget)?) };
-            budget.charge(&header)?;
-            if let Some(layers) = layers {
-                header["layers"] = layers;
-            }
-            header
-        };
+        let mut value = json!({"page":ordinal+1,"id":page.id,"name":page.name,"name_u":page.name_u});
+        let layers = if targeted { None } else { Some(section(&mut e, Scope::Page(page.id), "Layer", &mut budget)?) };
+        budget.charge(&value)?;
+        if let Some(layers) = layers {
+            value["layers"] = layers;
+        }
         let returned = shapes.iter().filter_map(|shape| shape["id"].as_u64()).collect::<std::collections::BTreeSet<_>>();
         value["shapes"] = json!(shapes);
         if filter.has("glue") {

@@ -241,20 +241,15 @@ pub(crate) fn flip(s: &mut Session, p: &Value) -> Result<Value> {
 /// https://learn.microsoft.com/en-us/office/vba/api/visio.shape.delete
 pub(crate) fn delete(s: &mut Session, p: &Value) -> Result<Value> {
     let (index, id, _) = shape_scope(s, p)?;
-    fn remove(shapes: &mut Vec<Shape>, id: u32, removed: &mut Vec<u32>, depth: usize) -> Result<()> {
+    fn remove(shapes: &mut Vec<Shape>, id: u32, depth: usize) -> Result<()> {
         if depth > 128 {
             return Err(operation("shape nesting limit"));
         }
         if let Some(i) = shapes.iter().position(|v| v.id == id) {
-            let shape = shapes.remove(i);
-            let mut pending = vec![&shape];
-            while let Some(s) = pending.pop() {
-                removed.push(s.id);
-                pending.extend(&s.shapes);
-            }
+            shapes.remove(i);
         } else {
             for shape in shapes {
-                remove(&mut shape.shapes, id, removed, depth + 1)?;
+                remove(&mut shape.shapes, id, depth + 1)?;
             }
         }
         Ok(())
@@ -294,10 +289,11 @@ pub(crate) fn delete(s: &mut Session, p: &Value) -> Result<Value> {
         for (shape, name, value) in detached {
             set_number(&mut shape_mut(&mut page.shapes, shape)?.sheet, &name, value)?;
         }
-        let mut removed = vec![];
-        remove(&mut page.shapes, id, &mut removed, 0)?;
-        page.connects.retain(|c| !removed.contains(&c.from_sheet) && !removed.contains(&c.to_sheet));
-        selection.shapes.retain(|v| !removed.contains(&v.0));
+        remove(&mut page.shapes, id, 0)?;
+        page.connects.retain(|c| !deleted.contains(&c.from_sheet) && !deleted.contains(&c.to_sheet));
+        if selection.page == index {
+            selection.shapes.retain(|v| !deleted.contains(&v.0));
+        }
         Ok(json!({}))
     })
 }

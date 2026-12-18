@@ -37,7 +37,7 @@ impl Themes {
         let mut themes = Self::default();
         let mut bytes = 0usize;
         for (name, part) in &document.parts {
-            if !name.starts_with("visio/theme/") || !name.ends_with(".xml") {
+            if !part.is_theme(name) {
                 continue;
             }
             bytes = bytes.checked_add(part.bytes.len()).ok_or(Error::Limit)?;

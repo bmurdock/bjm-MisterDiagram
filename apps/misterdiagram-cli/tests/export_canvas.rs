@@ -20,7 +20,7 @@ fn public_exports_use_the_same_page_canvas_including_empty_pages() {
         let mut server = Server::new(Box::new(Headless::new()));
         server.handle(json!({"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"canvas-test","version":"1"}}})).unwrap();
         assert_eq!(call(&mut server, "open", json!({"path":input}))["result"]["isError"], false);
-        for ext in ["svg", "pdf"] {
+        for ext in ["png", "svg", "pdf"] {
             let mut baseline = None;
             for surface in ["render", "convert", "file.export", "mcp-export"] {
                 let output = dir.join(format!("{surface}-{empty}.{ext}"));
@@ -33,6 +33,10 @@ fn public_exports_use_the_same_page_canvas_including_empty_pages() {
                     assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
                 }
                 let bytes = std::fs::read(output).unwrap();
+                if ext == "png" && empty {
+                    let image = image::load_from_memory(&bytes).unwrap();
+                    assert_eq!((image.width(), image.height()), (480, 288), "{surface}");
+                }
                 if ext == "svg" {
                     let xml = std::str::from_utf8(&bytes).unwrap();
                     assert!(xml.contains("width=\"8.5in\" height=\"11in\""), "{surface}: {xml}");

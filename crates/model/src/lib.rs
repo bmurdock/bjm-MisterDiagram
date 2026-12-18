@@ -100,6 +100,24 @@ pub struct Part {
     pub relationships: Vec<Relationship>,
 }
 
+/// OOXML content type for a DrawingML theme part.
+pub const THEME_CONTENT_TYPE: &str = "application/vnd.openxmlformats-officedocument.theme+xml";
+
+impl Part {
+    /// Whether this package part is a DrawingML theme.
+    ///
+    /// Imported packages carry an authoritative OPC content type, so a part
+    /// in the `visio/theme/` directory with another type is not a theme. The
+    /// path fallback keeps caller-built models (which historically omitted
+    /// content types) compatible with their canonical theme paths.
+    pub fn is_theme(&self, name: &str) -> bool {
+        if let Some(content_type) = self.content_type.as_deref() {
+            return content_type.eq_ignore_ascii_case(THEME_CONTENT_TYPE);
+        }
+        name.starts_with("visio/theme/") && name.ends_with(".xml")
+    }
+}
+
 /// Cell N, V, F, U and E are preserved without interpreting cached values as formulas.
 /// https://learn.microsoft.com/en-us/office/client-developer/visio/cell-elementvisio-xml
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -424,6 +442,13 @@ pub mod skeleton;
 pub const MAX_BACKGROUND_PAGES: usize = 128;
 
 impl Page {
+    /// Selectable one-based ordinal, bounded display name and stable package ID for diagnostics.
+    pub fn diagnostic_label(&self, ordinal: usize) -> String {
+        let name = if self.name.is_empty() { &self.name_u } else { &self.name };
+        let display: String = name.chars().take(256).map(|c| if c.is_control() { ' ' } else { c }).collect();
+        if display.is_empty() { format!("page {ordinal} (ID {})", self.id) } else { format!("page {ordinal} {display:?} (ID {})", self.id) }
+    }
+
     /// Whether this page is a background, independent of its package position.
     /// https://learn.microsoft.com/en-us/office/client-developer/visio/page-element-pages_type-complextypevisio-xml
     pub fn is_background(&self) -> bool {
@@ -474,6 +499,11 @@ impl Document {
             .enumerate()
             .filter(|(_, page)| !page.is_background())
             .chain(self.pages.iter().enumerate().filter(|(_, page)| page.is_background()))
+    }
+
+    /// Map package IDs to selectable ordinals and page metadata for diagnostic reporting.
+    pub fn page_locations(&self) -> BTreeMap<u32, (usize, &Page)> {
+        self.page_order().enumerate().map(|(i, (_, page))| (page.id, (i + 1, page))).collect()
     }
 
     /// Map a one-based user page ordinal to its internal file index.

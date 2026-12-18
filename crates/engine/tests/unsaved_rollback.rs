@@ -86,56 +86,52 @@ fn saved_branch_ids_and_compound_revisions_stay_distinct() {
     assert!(!s.has_unsaved_changes());
 }
 #[test]
-fn failing_batch_that_overwrites_saved_file_must_not_leave_restored_document_clean() {
+fn batches_reject_direct_and_delegated_writes_without_changing_files_or_session() {
     let mut s = Session::new();
-    let path = out("overwritten.vsdx");
     run(&mut s, "shape.draw.rect", json!({"x":1,"y":1,"width":2,"height":1}));
-    run(&mut s, "file.save", json!({"path":path}));
+    let drawing = out("original.vsdx");
+    run(&mut s, "file.save", json!({"path":drawing}));
     let original = s.document().clone();
-    let result=s.execute_batch(&json!({"commands":[{"command":"shape.text","params":{"id":1,"text":"replacement saved to disk"}},{"command":"file.save","params":{"path":path}},{"command":"shape.text","params":{"id":999,"text":"fail"}}]}));
-    assert!(result.is_err());
-    assert_eq!(s.document(), &original);
-    let mut disk = Session::new();
-    run(&mut disk, "file.open", json!({"path":path}));
-    assert_ne!(disk.document(), s.document(), "file output survives failed batch, as documented");
-    assert!(s.has_unsaved_changes(), "restored original document is no longer saved anywhere; new/open currently discard it without permission");
-    for (command, params) in [("file.new", json!({})), ("file.open", json!({"path":path}))] {
-        assert!(s.execute(command, &params).unwrap_err().to_string().contains("discard"));
-        assert_eq!(s.document(), &original);
+    let preview = out("existing.svg");
+    std::fs::write(&preview, "existing deliverable").unwrap();
+    for (command, path) in [("file.save", &drawing), ("file.export", &preview)] {
+        let bytes = std::fs::read(path).unwrap();
+        let write = json!({"command":command,"params":{"path":path}});
+        for item in [write.clone(), json!({"command":"engine.execute","params":write})] {
+            let commands = json!({"commands":[
+                {"command":"shape.text","params":{"id":1,"text":"draft"}},
+                item,
+                {"command":"shape.inspect","params":{"id":999}}
+            ]});
+            let error = s.execute("engine.batch", &commands).unwrap_err().to_string();
+            assert!(error.contains("command 2") && error.contains("after the batch succeeds"), "{error}");
+            assert_eq!(std::fs::read(path).unwrap(), bytes);
+            assert_eq!(s.document(), &original);
+            assert!(!s.has_unsaved_changes());
+        }
     }
-    run(&mut s, "edit.undo", json!({}));
-    assert!(s.has_unsaved_changes());
-    run(&mut s, "edit.redo", json!({}));
-    assert!(s.has_unsaved_changes());
-    run(&mut s, "file.save", json!({"path":path}));
-    assert!(!s.has_unsaved_changes());
 }
 
 #[test]
-fn final_batch_response_budget_after_save_keeps_rollback_dirty() {
+fn final_batch_response_budget_preserves_saved_revision() {
     let mut s = Session::new();
-    let path = out("budget-overwrite.vsdx");
+    let path = out("budget-original.vsdx");
     run(&mut s, "shape.draw.rect", json!({"x":1,"y":1,"width":2,"height":1}));
     run(&mut s, "file.save", json!({"path":path}));
     let original = s.document().clone();
     let registry = run(&mut s, "engine.commands", json!({}));
     let escaped_entry = serde_json::to_string(&registry.to_string()).unwrap().len();
     let count = 1024 * 1024 / escaped_entry + 1;
-    let mut results = vec![json!({"id":1}), json!({"bytes":10000,"warnings":[],"warning_count":0})];
+    let mut results = vec![json!({"id":1})];
     results.extend(std::iter::repeat_n(registry, count));
     let payload = json!({"results":results,"references":{}});
     assert!(serde_json::to_vec(&payload).unwrap().len() < 1024 * 1024);
     let envelope = json!({"content":[{"type":"text","text":payload.to_string()}],"isError":false});
     assert!(serde_json::to_vec(&envelope).unwrap().len() > 1024 * 1024);
-    let mut commands =
-        vec![json!({"command":"shape.text","params":{"id":1,"text":"saved but rollback"}}), json!({"command":"file.save","params":{"path":path}})];
+    let mut commands = vec![json!({"command":"shape.text","params":{"id":1,"text":"unpublished"}})];
     commands.extend((0..count).map(|_| json!({"command":"engine.commands"})));
     let error = s.execute_batch(&json!({"commands":commands})).unwrap_err().to_string();
     assert!(error.contains("budget") && error.contains("fewer batch"), "{error}");
     assert_eq!(s.document(), &original);
-    assert!(s.has_unsaved_changes());
-    assert!(s.execute("file.new", &json!({})).unwrap_err().to_string().contains("discard"));
-    let mut disk = Session::new();
-    run(&mut disk, "file.open", json!({"path":path}));
-    assert_ne!(disk.document(), s.document());
+    assert!(!s.has_unsaved_changes());
 }
