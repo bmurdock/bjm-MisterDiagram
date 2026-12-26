@@ -148,7 +148,7 @@ fn capacity_degrades_with_glue_warnings_one_undo_step_and_retry() {
     drop(e);
     run(&mut s, "edit.undo", json!({}));
     assert_eq!(s.document(), &before, "degraded edit must undo in one step");
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plan/brief32");
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/engine-tests/route-capacity-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let result = run(&mut s, "file.save", json!({"path":dir.join("degraded.vsdx")}));
     assert!(result["warnings"].as_array().unwrap().iter().any(|v| v.as_str().unwrap().contains(&format!("connector {id}"))));
