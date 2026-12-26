@@ -208,9 +208,11 @@ fn one_d_glue_targets_get_a_grouped_transparent_site_carrier() {
     let root = slide(&d);
     let tree = root.path(&["cSld", "spTree"]).unwrap();
     let group = tree.child("grpSp").unwrap();
-    assert!(group.path(&["nvGrpSpPr", "cNvPr", "hlinkClick"]).is_some());
-    assert!(group.child("cxnSp").unwrap().find("hlinkClick").is_none());
+    // PowerPoint follows the clicked member. Only the visible connector owns the action.
+    assert!(group.path(&["nvGrpSpPr", "cNvPr", "hlinkClick"]).is_none());
+    assert!(group.child("cxnSp").unwrap().path(&["nvCxnSpPr", "cNvPr", "hlinkClick"]).is_some());
     let carrier = group.child("sp").unwrap();
+    assert!(carrier.find("hlinkClick").is_none());
     assert!(carrier.path(&["spPr", "noFill"]).is_some());
     assert!(carrier.path(&["spPr", "ln", "noFill"]).is_some());
     assert!(carrier.path(&["spPr", "custGeom", "cxnLst"]).is_some());

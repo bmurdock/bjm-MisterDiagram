@@ -97,7 +97,7 @@ fn visio_font_percentage_empty_line_and_aligned_tabs() {
 }
 
 #[test]
-fn unicode_caps_expansion_keeps_source_cells_carets_and_tab_alignment() {
+fn unicode_caps_keep_source_cells_carets_and_tab_alignment() {
     use misterdiagram_model::text::{Caps, TabStop};
 
     for caps in [Caps::All, Caps::Small] {
@@ -111,7 +111,7 @@ fn unicode_caps_expansion_keeps_source_cells_carets_and_tab_alignment() {
         let layout = layout(&body, &Opts { rect: Rect::new(0., 0., 200., 100.), fields: &NoFields, prompt_color: None, no_shrink: true }).unwrap();
 
         assert_eq!(layout.runs.iter().map(|run| run.text.as_str()).collect::<String>(), "straße\tﬃ");
-        assert_eq!(layout.runs.iter().map(|run| run.svg.text.as_str()).collect::<String>(), "STRASSE\tFFI");
+        assert_eq!(layout.runs.iter().map(|run| run.svg.text.as_str()).collect::<String>(), "STRAßE\tﬃ");
         assert_eq!(layout.boundaries[0].len(), "straße\tﬃ".chars().count() + 1);
         assert!(layout.boundaries[0].iter().all(|boundary| *boundary));
         assert!(layout.runs.iter().flat_map(|run| &run.cells).all(|(_, ch)| "straße\tﬃ".contains(*ch)));
@@ -580,4 +580,35 @@ fn witnessed_punctuation_wraps_at_seventy_percent_width() {
             assert_eq!(line, "abcdefgh\\");
         }
     }
+}
+
+/// Visio 2021's SVG text for "a" + letter + "b" with Char.Case 1.
+#[test]
+fn capitals_are_one_character_or_the_letter_as_typed() {
+    for (typed, drawn) in [
+        // The capital is several characters: unchanged.
+        (
+            "\u{df}\u{fb01}\u{fb03}\u{149}\u{1f0}\u{390}\u{3b0}\u{587}\u{1e96}\u{1fb6}",
+            "\u{df}\u{fb01}\u{fb03}\u{149}\u{1f0}\u{390}\u{3b0}\u{587}\u{1e96}\u{1fb6}",
+        ),
+        ("\u{1fb3}\u{1f80}\u{1fc3}\u{1fbc}", "\u{1fbc}\u{1f88}\u{1fcc}\u{1fbc}"),
+        ("\u{e9}\u{131}\u{17f}\u{ff}\u{b5}\u{3c2}\u{1c6}\u{1c5}\u{1e9e}", "\u{c9}IS\u{178}\u{39c}\u{3a3}\u{1c4}\u{1c4}\u{1e9e}"),
+        ("\u{10d0}\u{2170}\u{24d0}", "\u{10d0}\u{2170}\u{24d0}"),
+    ] {
+        assert_eq!(typed.chars().map(capital).collect::<String>(), drawn);
+    }
+}
+#[test]
+fn all_caps_keeps_sharp_s_in_glyphs_and_svg_text() {
+    use misterdiagram_model::text::Caps;
+    let laid = |text: &str, caps| {
+        let mut body = TextBody::default();
+        body.paragraphs.push(Paragraph::new(text));
+        body.paragraphs[0].runs[0].props = RunProps { caps, size: Some(12.), ..Default::default() };
+        layout(&body, &Opts { rect: Rect::new(0., 0., 400., 100.), fields: &NoFields, prompt_color: None, no_shrink: true }).unwrap()
+    };
+    let glyphs = |l: &TextLayout| l.runs.iter().flat_map(|r| r.glyphs.iter().map(|g| g.0)).collect::<Vec<_>>();
+    let all = laid("stra\u{df}e", Some(Caps::All));
+    assert_eq!(all.runs.iter().map(|r| r.svg.text.as_str()).collect::<String>(), "STRA\u{df}E");
+    assert_eq!(glyphs(&all), glyphs(&laid("STRA\u{df}E", None)));
 }

@@ -106,6 +106,12 @@ Global search visits the document first, then open stencils in index order;
 otherwise dynamic. Dynamic glue accepts preference `horizontal` or `vertical`.
 Create connection points through run_command/shape.connection.add.
 
+`layer.delete` leaves unaffected memberships intact. It renumbers literal layer
+lists, including text and numeric literals in formulas. If a computed membership
+uses the deleted layer or a later layer, the command rejects the deletion and
+identifies the shape. Use `layer.assign` first if you want to replace the
+formula with explicit layer numbers.
+
 Batch supports 1 to 1,024 commands within the engine's 1 MiB parameter budget.
 An item may carry `"as":"name"`; later shape-ID parameters may use `"$name"`,
 including ID arrays and tree edges. Names contain 1 through 64 ASCII letters,
@@ -115,17 +121,18 @@ drops. The result includes `references`, a name-to-ID object, alongside `results
 Unknown names, duplicates and naming a command without an ID fail the whole batch
 with the item index. References are local to one batch. A shape reference belongs
 to its original page. After switching or reordering pages, supply that page's
-current ordinal when needed. Deleting a shape or page invalidates references
-to it and its descendants, even if an ID is reused. Replacing the document or
-successfully moving through undo/redo history invalidates all earlier shape
+current ordinal when needed. An error identifies which page to pass. Deleting a
+shape or page invalidates references to it and its descendants, even if an ID is
+reused. Undo and redo within a batch restore names with their original shapes.
+Crossing the start of the batch or replacing the document clears earlier shape
 references. A named page ID appears in the result but cannot stand in for a shape.
 Text is literal except that a leading `$$` loses one `$`, so `$$cost` produces `$cost`; `$cedar` in a text
 parameter remains text. Nested batches are rejected; combine their command lists
 into one batch. The engine command `engine.batch` exposes the same contract.
 
-Every item executes exactly as run_command does, including publication before
-later reads or edits. If any item fails, the entire session is restored:
-document, selection, open stencils, path, journal, undo and redo. Ordinary item errors report
+Each item sees the results of earlier items in the same batch. If any item fails,
+the session restores the document, selection, open stencils, path, journal,
+undo and redo. Ordinary item errors report
 both the zero-based failing index and the one-based command number. Successful
 batches have one undo step, including stencil changes. The output list has a
 1 MiB budget; exceeding a budget fails transactionally. Unchanged open stencils
@@ -296,7 +303,7 @@ plain shape or dropped instance; no section/row creation is needed (#61).
 `MM`, `CM` or `FT`. Weight is converted to internal inches and its display unit
 is retained; `{"id":1,"weight":1.5,"units":"PT"}` writes a 1.5 point line. Units
 require weight. CLI `misterdiagram --version` prints the crate version, the build commit and the
-target triple (`misterdiagram 0.1.0-beta.8 (0123456789ab, aarch64-apple-darwin)`; source builds say
+target triple (`misterdiagram 0.1.0-beta.11 (0123456789ab, aarch64-apple-darwin)`; source builds say
 `unknown commit`); MCP serverInfo.version is the crate version alone. The office and SAN examples use the built-in semantic library.
 
 `layout.tree` accepts `root` plus ordered `edges: [[parent,child],...]`, or `root`
@@ -413,15 +420,17 @@ batch as a separate operation.
 `file.new` and `open`/`file.open` refuse to replace a document with unsaved edits.
 The error tells callers to pass `discard: true` when replacement is intentional.
 A fresh session is clean. Saving a complete document marks its revision clean.
-Saving a drawing as a `.vssx` stencil copy leaves its drawing path and unsaved
-status intact. If the copy replaces the open drawing itself, the drawing is
-marked unsaved. The save result reports retained masters and omitted drawing content
-when projecting a drawing to a stencil. Macro removal is reported on save. Undo and redo
+A `.vssx` stencil copy that omits drawing content leaves the drawing path and
+unsaved status intact. If the copy replaces the open drawing itself, the drawing
+is marked unsaved. The save result reports retained masters and omitted drawing
+content. A new masters-only document with one empty page can be saved as a
+stencil and marked clean. A page with extension data or relationships still
+counts as drawing content even when no shapes remain.
+Macro removal is reported on save. Undo and redo
 track the saved revision, and inspection, previews and external stencil loading
 do not mark the drawing dirty. The guard state lives only in the session and is
 never written into the document.
 A rejected batch preserves the prior saved revision and any existing destination file.
-
 
 
 The Brief 27 final joint acceptance retains 18/80/20 Connects and every route
@@ -513,11 +522,21 @@ paths. The search setting persists across document replacement.
 
 ### Links and PDF navigation
 
-SVG, PDF and PowerPoint preserve supported HTTP and HTTPS shape links. PDF and
-PowerPoint can also jump to a named page included in the same export. Check
-`warnings` for destinations the selected format or page set could not retain.
-A standalone SVG represents one page. Each shape keeps its first supported web
-link. Additional links produce a warning whether text is editable or outlined.
+SVG, PDF and PowerPoint preserve HTTP and HTTPS shape links. PDF and PowerPoint
+can also jump to a page in the same export. A standalone SVG holds one page.
+PNG has no links. This fork limits external click actions to web addresses.
+Mail, telephone, FTP, file, network share and relative paths stay in the drawing
+but are omitted from exports. Script and data addresses are also excluded.
+
+A shape uses its default nonempty hyperlink row, or the first nonempty row in
+drawing order. If the selected destination cannot be exported, the exporter
+warns and leaves it out. It never silently substitutes a different row. SVG also
+warns about additional rows whether text is editable or outlined.
+
+A linked group's members carry its link unless they have a link of their own.
+In PDF the group's area covers its members, so a member whose own link was
+omitted can still open the group's link. An SVG group with no painted content
+of its own or in its members has no link once a member has its own.
 
 PDF page bookmarks use the drawing's page names. Visible labels have a tagged
 reading order from top to bottom, then left to right, independent of paint order.
@@ -571,4 +590,7 @@ publication failure, during edits when their formula text is unchanged from befo
 the transaction. Their formula, saved value and error attribute are preserved. New
 errors, rewritten failing formulas and errors without usable saved values remain
 refused. Save and export replies list recovery warnings once per cell and include
-`warning_count`; edit replies keep their existing fields.
+`warning_count`; edit replies keep their existing fields. `warning_count` is the full
+count; `warnings` lists at most 100 recovery warnings, so the count can be larger than
+the list. Save checks the cells stored in the file: an error a shape inherits from its
+master is listed once, on the master.

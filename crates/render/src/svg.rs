@@ -8,17 +8,113 @@ use misterdiagram_geom::Affine;
 use std::fmt::Write as _;
 mod metatext;
 mod text;
-use text::{escape, text};
+use text::text;
+/// Attribute text, with characters XML 1.0 forbids left out.
+fn attribute(text: &str) -> String {
+    let mut out = String::new();
+    for c in text.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\u{fffe}' | '\u{ffff}' => {}
+            c if c.is_control() => out.push(' '),
+            c => out.push(c),
+        }
+    }
+    out
+}
+/// Wrap what each linked shape paints in an anchor. Visio nests a member's anchor in its group's,
+/// but SVG 2 forbids that and Chrome leaves the inner shape out, so the group's anchor is closed
+/// around the member's. A member whose own link is left out does not take the group's. A shape with nothing painted inside gets an unpainted click area.
+/// https://www.w3.org/TR/SVG2/linking.html#Links
+struct Anchors<'a> {
+    output_limit: usize,
+    links: &'a [crate::links::Link],
+    next: usize,
+    /// Links whose shapes contain the current operation, innermost last.
+    open: Vec<usize>,
+    written: Option<usize>,
+}
+impl Anchors<'_> {
+    fn write(&mut self, out: &mut String, link: Option<usize>) -> Result<(), String> {
+        if self.written == link {
+            return Ok(());
+        }
+        if self.written.is_some() {
+            out.push_str("</a>");
+        }
+        self.written = link;
+        let Some(link) = link.and_then(|i| self.links.get(i)) else { return Ok(()) };
+        let crate::links::Target::Address(address) = &link.hyperlink.target else { return Ok(()) };
+        write!(out, "<a xlink:href=\"{}\"", attribute(address)).map_err(|e| e.to_string())?;
+        if !link.hyperlink.description.is_empty() {
+            write!(out, " xlink:title=\"{}\"", attribute(&link.hyperlink.description)).map_err(|e| e.to_string())?;
+        }
+        out.push_str(if link.hyperlink.new_window { " target=\"_blank\">" } else { ">" });
+        if out.len() > self.output_limit {
+            return Err("SVG output limit".into());
+        }
+        Ok(())
+    }
+    /// Close and open anchors before operation `at` is written.
+    fn advance(&mut self, out: &mut String, at: usize, view: Affine) -> Result<(), String> {
+        self.open.retain(|i| self.links.get(*i).is_some_and(|l| l.ops.end > at));
+        while let Some(link) = self.links.get(self.next).filter(|l| l.ops.start <= at) {
+            let index = self.next;
+            self.next += 1;
+            let flat = link.one_d && !link.ops.is_empty() && (link.area.width() == 0. || link.area.height() == 0.);
+            if (link.hollow || flat) && matches!(link.hyperlink.target, crate::links::Target::Address(_)) {
+                self.write(out, Some(index))?;
+                // Keep a flat connector clickable without scaling its padding with the drawing.
+                let area = view.transform_rect_bbox(link.area);
+                let area = area.inflate(if area.width() == 0. { 1. } else { 0. }, if area.height() == 0. { 1. } else { 0. });
+                let area = kurbo::Shape::to_path(&area, 1e-5);
+                write!(out, "<path fill=\"none\" pointer-events=\"all\" d=\"{}\"/>", d(&area)).map_err(|e| e.to_string())?;
+            }
+            if link.ops.end > at {
+                self.open.push(index);
+            }
+        }
+        let address = |i: &usize| self.links.get(*i).is_some_and(|l| matches!(l.hyperlink.target, crate::links::Target::Address(_)));
+        self.write(out, self.open.last().copied().filter(address))
+    }
+}
 fn matrix(m: Affine) -> String {
     let [a, b, c, d, e, f] = m.as_coeffs();
     format!("matrix({a} {b} {c} {d} {e} {f})")
+}
+/// A canvas-space path with every coordinate rounded to 0.001 canvas unit (a thousandth of a
+/// point on a page or fitted canvas). Full f64 digits were about half the bytes of a typical
+/// file and no viewer resolves them (MisterDiagram#87, 2026-12-09). Negative zero prints as 0.
+/// Rounding is idempotent, so a path rounded before analysis prints unchanged.
+fn rounded(p: &kurbo::BezPath) -> kurbo::BezPath {
+    // At 1e12 and above a thousandth is near the f64 step and a second rounding can move the
+    // value again, so such coordinates (far past any canvas) are written as they are.
+    let q = |v: f64| if v.abs() < 1e12 { (v * 1000.).round() / 1000. + 0. } else { v };
+    let r = |pt: kurbo::Point| kurbo::Point::new(q(pt.x), q(pt.y));
+    p.elements()
+        .iter()
+        .map(|el| match *el {
+            kurbo::PathEl::MoveTo(a) => kurbo::PathEl::MoveTo(r(a)),
+            kurbo::PathEl::LineTo(a) => kurbo::PathEl::LineTo(r(a)),
+            kurbo::PathEl::QuadTo(a, b) => kurbo::PathEl::QuadTo(r(a), r(b)),
+            kurbo::PathEl::CurveTo(a, b, c) => kurbo::PathEl::CurveTo(r(a), r(b), r(c)),
+            kurbo::PathEl::ClosePath => kurbo::PathEl::ClosePath,
+        })
+        .collect()
+}
+/// SVG path data for a canvas-space path, rounded as [`rounded`] does.
+pub(crate) fn d(p: &kurbo::BezPath) -> String {
+    rounded(p).to_svg()
 }
 fn path(out: &mut String, p: &kurbo::BezPath, c: misterdiagram_color::Rgba) {
     fill_path(out, p, c, false);
 }
 fn fill_path(out: &mut String, p: &kurbo::BezPath, c: misterdiagram_color::Rgba, even_odd: bool) {
     let rule = if even_odd { r#" fill-rule="evenodd""# } else { "" };
-    let _ = write!(out, "<path{rule} d=\"{}\" fill=\"#{:02x}{:02x}{:02x}\" fill-opacity=\"{}\"/>", p.to_svg(), c.r, c.g, c.b, f64::from(c.a) / 255.);
+    let _ = write!(out, "<path{rule} d=\"{}\" fill=\"#{:02x}{:02x}{:02x}\" fill-opacity=\"{}\"/>", d(p), c.r, c.g, c.b, f64::from(c.a) / 255.);
 }
 struct ImageData<'a> {
     out: &'a mut String,
@@ -88,49 +184,146 @@ fn image(
     out.push_str(suffix);
     Ok(())
 }
-/// Emit each SVG link at its shape's position in paint order.
-/// https://www.w3.org/TR/SVG2/linking.html#Links
-fn links_at(
+/// Write a stroke as a native SVG `<path stroke=...>` with one cap for both ends.
+fn native_stroke(
     out: &mut String,
-    regions: Option<&Vec<&crate::scene::LinkRegion>>,
-    view: Affine,
-    linked_shapes: &mut std::collections::BTreeSet<(Option<u32>, u32)>,
-    output_limit: usize,
+    p: &kurbo::BezPath,
+    stroke: &kurbo::Stroke,
+    color: misterdiagram_color::Rgba,
+    dpi: f64,
+    dash_scale: f64,
+    extra: &str,
 ) -> Result<(), String> {
-    let Some(regions) = regions else { return Ok(()) };
-    for region in regions {
-        let Some(href) = region.link.external_url() else { continue };
-        if !linked_shapes.insert((region.page, region.shape)) {
-            continue;
-        }
-        let bounds = region.hit_bounds(view);
-        out.push_str("<a href=\"");
-        escape(out, &href);
-        out.push('\"');
-        if region.link.new_window {
-            out.push_str(" target=\"_blank\"");
-        }
-        out.push('>');
-        if !region.link.description.is_empty() {
-            out.push_str("<title>");
-            escape(out, &region.link.description);
-            out.push_str("</title>");
-        }
-        write!(
-            out,
-            "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"transparent\" pointer-events=\"all\"/>",
-            bounds.x0,
-            bounds.y0,
-            bounds.width(),
-            bounds.height()
-        )
-        .map_err(|e| e.to_string())?;
-        out.push_str("</a>");
-        if out.len() > output_limit {
-            return Err("SVG output limit".into());
-        }
+    let cap = match stroke.start_cap {
+        kurbo::Cap::Butt => "butt",
+        kurbo::Cap::Round => "round",
+        kurbo::Cap::Square => "square",
+    };
+    let join = match stroke.join {
+        kurbo::Join::Miter => "miter",
+        kurbo::Join::Round => "round",
+        kurbo::Join::Bevel => "bevel",
+    };
+    let dashes = stroke.dash_pattern.iter().map(|v| (v * dash_scale).to_string()).collect::<Vec<_>>().join(" ");
+    write!(out,"<path{extra} d=\"{}\" fill=\"none\" stroke=\"#{:02x}{:02x}{:02x}\" stroke-opacity=\"{}\" stroke-width=\"{}\" stroke-linecap=\"{cap}\" stroke-linejoin=\"{join}\" stroke-miterlimit=\"{}\" stroke-dasharray=\"{}\" stroke-dashoffset=\"{}\"/>",d(p),color.r,color.g,color.b,f64::from(color.a)/255.,stroke.width*dpi,stroke.miter_limit,if dashes.is_empty(){"none"}else{&dashes},stroke.dash_offset*dash_scale).map_err(|e|e.to_string())
+}
+/// A clip that turns a native stroke with a round or square cap at both ends into one with a
+/// butt end where the pen has one: it removes a box just past the butt end (0.75 pen widths
+/// out and to each side, so the whole cap is inside), and the end line is anti-aliased once,
+/// by the clip. One element, so nothing is painted twice and no seam can form. Returns the
+/// native cap and the clip path (even-odd: a rectangle round the line, minus the box). `None`
+/// keeps the outline. Taken only when kurbo's own outline (`outline`, the true picture)
+/// paints nothing in the box beyond 1/16 px past the end line, so the clip removes only the
+/// cap: no edge of the outline enters the box and the box is not inside it. That covers a
+/// line that comes back over its end, a miter spike and a join on a short last segment
+/// alike. Also needed: one open subpath; a straight segment at the butt end, whose direction
+/// is the end line for kurbo and the SVG renderer alike; and at the capped end no control arm
+/// shorter than 0.001 unit but not zero, where kurbo turns a cap by thresholds of its own.
+/// Dashes keep the outline (SVG caps every dash).
+fn butt_clip(p: &kurbo::BezPath, outline: &kurbo::BezPath, stroke: &kurbo::Stroke, dpi: f64) -> Option<(kurbo::Cap, kurbo::BezPath)> {
+    use kurbo::{Cap, PathEl, PathSeg, Point, Vec2};
+    if !stroke.dash_pattern.is_empty() {
+        return None;
     }
-    Ok(())
+    let (cap, butt_start) = match (stroke.start_cap, stroke.end_cap) {
+        (Cap::Butt, Cap::Round | Cap::Square) => (stroke.end_cap, true),
+        (Cap::Round | Cap::Square, Cap::Butt) => (stroke.start_cap, false),
+        _ => return None,
+    };
+    let width = stroke.width * dpi;
+    if !width.is_finite() || width <= 0. {
+        return None;
+    }
+    let fine = |vs: &[Vec2]| vs.iter().all(|v| v.hypot2() == 0. || v.hypot2() >= 1e-6);
+    // Drawn segments of the one open subpath, skipped as kurbo's stroker skips them.
+    let mut segs: Vec<PathSeg> = Vec::new();
+    let mut p0: Option<Point> = None;
+    for el in p.elements() {
+        let at = match (*el, p0) {
+            (PathEl::MoveTo(q), None) => {
+                p0 = Some(q);
+                continue;
+            }
+            (PathEl::LineTo(_) | PathEl::QuadTo(..) | PathEl::CurveTo(..), Some(at)) => at,
+            _ => return None,
+        };
+        let seg = match *el {
+            PathEl::LineTo(q) => (q != at).then_some(PathSeg::Line(kurbo::Line::new(at, q))),
+            PathEl::QuadTo(a, q) => (a != at || q != at).then_some(PathSeg::Quad(kurbo::QuadBez::new(at, a, q))),
+            PathEl::CurveTo(a, b, q) => (a != at || b != at || q != at).then_some(PathSeg::Cubic(kurbo::CubicBez::new(at, a, b, q))),
+            _ => None,
+        };
+        segs.extend(seg);
+        p0 = el.end_point();
+    }
+    let (butt_seg, drawn_seg) = if butt_start { (segs.first()?, segs.last()?) } else { (segs.last()?, segs.first()?) };
+    let arms: Vec<Vec2> = match *drawn_seg {
+        PathSeg::Line(l) => vec![l.p1 - l.p0],
+        PathSeg::Quad(q) => vec![q.p1 - q.p0, q.p2 - q.p1, q.p2 - q.p0],
+        PathSeg::Cubic(c) => vec![c.p1 - c.p0, c.p2 - c.p0, c.p3 - c.p2, c.p3 - c.p1, c.p3 - c.p0],
+    };
+    if !fine(&arms) {
+        return None;
+    }
+    let PathSeg::Line(line) = *butt_seg else {
+        return None;
+    };
+    let (end, inner) = if butt_start { (line.p0, line.p1) } else { (line.p1, line.p0) };
+    let out = (end - inner) / end.distance(inner);
+    let across = Vec2::new(-out.y, out.x);
+    let reach = 0.75 * width;
+    // The box in its own frame: a along `out` from the end line, b across.
+    let frame = |q: Point| ((q - end).dot(out), (q - end).dot(across));
+    let (a0, a1, b0, b1) = (1. / 16., reach, -reach, reach);
+    // Liang-Barsky: does the edge from `q0` to `q1` meet the box?
+    let meets = |q0: Point, q1: Point| {
+        let ((x0, y0), (x1, y1)) = (frame(q0), frame(q1));
+        let (dx, dy) = (x1 - x0, y1 - y0);
+        let (mut t0, mut t1) = (0f64, 1f64);
+        [(-dx, x0 - a0), (dx, a1 - x0), (-dy, y0 - b0), (dy, b1 - y0)].iter().all(|&(pp, qq)| {
+            if pp == 0. {
+                return qq >= 0.;
+            }
+            let r = qq / pp;
+            if pp < 0. {
+                t0 = t0.max(r);
+            } else {
+                t1 = t1.min(r);
+            }
+            t0 <= t1
+        })
+    };
+    // Every edge, the closing ones included: kurbo draws a square cap's last side with one.
+    let mut enters = false;
+    let (mut start, mut last) = (Point::ZERO, Point::ZERO);
+    kurbo::flatten(outline.elements().iter().copied(), 1e-2, |el| match el {
+        PathEl::MoveTo(q) => (start, last) = (q, q),
+        PathEl::LineTo(q) => {
+            enters |= meets(last, q);
+            last = q;
+        }
+        PathEl::ClosePath => {
+            enters |= meets(last, start);
+            last = start;
+        }
+        _ => {}
+    });
+    let centre = end + out * (0.5 * (a0 + a1));
+    if enters || kurbo::Shape::winding(outline, centre) != 0 {
+        return None;
+    }
+    // Round everything the stroke can paint: miter joins reach miter_limit half widths out.
+    let pad = width * stroke.miter_limit.max(1.) + 2.;
+    if !pad.is_finite() {
+        return None;
+    }
+    let mut clip = kurbo::Shape::to_path(&kurbo::Shape::bounding_box(p).inflate(pad, pad), 1e-3);
+    clip.move_to(end + across * reach);
+    clip.line_to(end + across * reach + out * reach);
+    clip.line_to(end - across * reach + out * reach);
+    clip.line_to(end - across * reach);
+    clip.close_path();
+    Some((cap, clip))
 }
 pub fn render(scene: &Scene, options: Options) -> Result<String, String> {
     render_limited(scene, options, VECTOR_RASTER_PIXELS, VECTOR_OUTPUT_BYTES)
@@ -168,18 +361,17 @@ pub(crate) fn render_limited(scene: &Scene, options: Options, pixels: usize, out
             scene.page_size.0, scene.page_size.1
         );
     }
+    if scene.links.items.iter().any(|l| matches!(l.hyperlink.target, crate::links::Target::Address(_))) {
+        out = out.replacen("<svg ", "<svg xmlns:xlink=\"http://www.w3.org/1999/xlink\" ", 1);
+    }
     let output_limit = output_limit.checked_sub("</svg>".len()).ok_or("SVG output limit")?;
     let mut raster_budget = VectorRasterBudget::new(pixels);
+    let mut anchors = Anchors { output_limit, links: &scene.links.items, next: 0, open: Vec::new(), written: None };
     let mut legacy_index = 0usize;
     let mut skip = 0usize;
     let mut record_index = 0usize;
-    let mut link_ends = std::collections::BTreeMap::<usize, Vec<_>>::new();
-    for region in &scene.navigation.links {
-        link_ends.entry(region.ops.end).or_default().push(region);
-    }
-    let mut linked_shapes = std::collections::BTreeSet::new();
-    links_at(&mut out, link_ends.get(&0), view, &mut linked_shapes, output_limit)?;
-    for (operation_index, op) in scene.ops.iter().enumerate() {
+    for (at, op) in scene.ops.iter().enumerate() {
+        anchors.advance(&mut out, at, view)?;
         if let Op::MetaText(record) = op {
             if !options.text_outlines && !record.outlines_only {
                 metatext::write(&mut out, record, view, record_index, options.font_names)?;
@@ -189,14 +381,12 @@ pub(crate) fn render_limited(scene: &Scene, options: Options, pixels: usize, out
                 skip = record.outline_ops;
             }
             record_index = record_index.saturating_add(1);
-            links_at(&mut out, link_ends.get(&(operation_index + 1)), view, &mut linked_shapes, output_limit)?;
             continue;
         }
         let i = legacy_index;
         legacy_index = legacy_index.saturating_add(1);
         if skip > 0 {
             skip -= 1;
-            links_at(&mut out, link_ends.get(&(operation_index + 1)), view, &mut linked_shapes, output_limit)?;
             continue;
         }
         match op {
@@ -211,7 +401,7 @@ pub(crate) fn render_limited(scene: &Scene, options: Options, pixels: usize, out
                     out,
                     "<defs><clipPath id=\"c{i}\"><path clip-rule=\"{}\" d=\"{}\"/></clipPath></defs><g clip-path=\"url(#c{i})\">",
                     if *even_odd { "evenodd" } else { "nonzero" },
-                    (view * p).to_svg()
+                    d(&(view * p))
                 )
                 .map_err(|e| e.to_string())?;
             }
@@ -224,7 +414,7 @@ pub(crate) fn render_limited(scene: &Scene, options: Options, pixels: usize, out
                         out,
                         "<defs><clipPath id=\"p{i}\"><path clip-rule=\"{}\" d=\"{}\"/></clipPath></defs><g clip-path=\"url(#p{i})\">",
                         if *even_odd { "evenodd" } else { "nonzero" },
-                        (view * p).to_svg()
+                        d(&(view * p))
                     )
                     .map_err(|e| e.to_string())?;
                     let m = if options.page_canvas || options.fit { view * pattern_view.inverse() * m } else { m };
@@ -241,22 +431,30 @@ pub(crate) fn render_limited(scene: &Scene, options: Options, pixels: usize, out
                 // Native SVG strokes avoid overlapping offset contours on narrow closed paths.
                 // Keep distinct marker-side caps through the shared outline fallback.
                 // https://learn.microsoft.com/en-us/office/client-developer/visio/lineweight-cell-line-format-section
+                let dash_scale = view.determinant().abs().sqrt();
                 if stroke.start_cap != stroke.end_cap {
-                    path(&mut out, &crate::scene::stroke_path(p, &stroke, view, dpi), *color);
+                    let traced = crate::scene::stroke_path(p, &stroke, view, dpi);
+                    let mut outline = String::new();
+                    path(&mut outline, &traced, *color);
+                    // Caps that differ: one native stroke with the other cap at both ends, clipped
+                    // square at the butt end, covers what the outline covers. Keep whichever is
+                    // shorter: the outline of a curved or many-vertex line can run to hundreds
+                    // of KB (MisterDiagram#87, 2026-12-05).
+                    // Native only when the exact path and the rounded one both qualify: the
+                    // exact path keeps every refusal (a near-zero arm rounds to none), and the
+                    // clip comes from the rounded path, the geometry the viewer strokes.
+                    let exact = view * p;
+                    let vp = rounded(&exact);
+                    let mut native = String::new();
+                    if let Some((cap, clip)) = butt_clip(&exact, &traced, &stroke, dpi).and_then(|_| butt_clip(&vp, &traced, &stroke, dpi)) {
+                        write!(native, "<defs><clipPath id=\"m{i}\"><path clip-rule=\"evenodd\" d=\"{}\"/></clipPath></defs>", d(&clip))
+                            .map_err(|e| e.to_string())?;
+                        let capped = stroke.clone().with_caps(cap);
+                        native_stroke(&mut native, &vp, &capped, *color, dpi, dash_scale, &format!(" clip-path=\"url(#m{i})\""))?;
+                    }
+                    out.push_str(if !native.is_empty() && native.len() < outline.len() { &native } else { &outline });
                 } else {
-                    let cap = match stroke.start_cap {
-                        kurbo::Cap::Butt => "butt",
-                        kurbo::Cap::Round => "round",
-                        kurbo::Cap::Square => "square",
-                    };
-                    let join = match stroke.join {
-                        kurbo::Join::Miter => "miter",
-                        kurbo::Join::Round => "round",
-                        kurbo::Join::Bevel => "bevel",
-                    };
-                    let dash_scale = view.determinant().abs().sqrt();
-                    let dashes = stroke.dash_pattern.iter().map(|v| (v * dash_scale).to_string()).collect::<Vec<_>>().join(" ");
-                    write!(out,"<path d=\"{}\" fill=\"none\" stroke=\"#{:02x}{:02x}{:02x}\" stroke-opacity=\"{}\" stroke-width=\"{}\" stroke-linecap=\"{cap}\" stroke-linejoin=\"{join}\" stroke-miterlimit=\"{}\" stroke-dasharray=\"{}\" stroke-dashoffset=\"{}\"/>",(view*p).to_svg(),color.r,color.g,color.b,f64::from(color.a)/255.,stroke.width*dpi,stroke.miter_limit,if dashes.is_empty(){"none"}else{&dashes},stroke.dash_offset*dash_scale).map_err(|e|e.to_string())?;
+                    native_stroke(&mut out, &(view * p), &stroke, *color, dpi, dash_scale, "")?;
                 }
             }
             Op::Image { pixels, transform } | Op::RasterImage { pixels, transform } => {
@@ -278,8 +476,9 @@ pub(crate) fn render_limited(scene: &Scene, options: Options, pixels: usize, out
         if out.len() > output_limit {
             return Err("SVG output limit".into());
         }
-        links_at(&mut out, link_ends.get(&(operation_index + 1)), view, &mut linked_shapes, output_limit)?;
     }
+    anchors.advance(&mut out, scene.ops.len(), view)?;
+    anchors.write(&mut out, None)?;
     if out.len() > output_limit {
         return Err("SVG output limit".into());
     }
@@ -287,7 +486,21 @@ pub(crate) fn render_limited(scene: &Scene, options: Options, pixels: usize, out
     Ok(out)
 }
 
-fn metafile_text_warnings(scene: &Scene) -> Vec<String> {
+/// Format-specific diagnostics do not enter the shared scene warning census.
+pub fn warnings(scene: &Scene, options: Options) -> Vec<String> {
+    let mut out = crate::links::warnings([&scene.links], "SVG", &[]);
+    let name = scene.links.warning_page_name();
+    let mut extra = scene.links.items.iter().filter(|link| link.hyperlink.additional);
+    for link in extra.by_ref().take(100) {
+        out.push(format!("SVG: page {name} shape {} has additional hyperlinks omitted because a shape has one click action", link.shape));
+    }
+    let more = extra.count();
+    if more > 0 {
+        out.push(format!("SVG: {more} more shapes have additional hyperlinks omitted"));
+    }
+    if options.text_outlines {
+        return out;
+    }
     let mut counts = std::collections::BTreeMap::<(u32, u32), usize>::new();
     for op in &scene.ops {
         if let Op::MetaText(record) = op
@@ -301,37 +514,29 @@ fn metafile_text_warnings(scene: &Scene) -> Vec<String> {
             }
         }
     }
-    counts
-        .into_iter()
-        .map(|((_, shape), count)| format!("shape {shape}: {count} metafile text records kept as outlines (symbol font or glyph indexes)"))
-        .collect()
+    out.extend(
+        counts
+            .into_iter()
+            .take(1000usize.saturating_sub(out.len()))
+            .map(|((_, shape), count)| format!("shape {shape}: {count} metafile text records kept as outlines (symbol font or glyph indexes)")),
+    );
+    out
 }
 
-/// Format-specific diagnostics do not enter the shared scene warning census.
-pub fn warnings(scene: &Scene, options: Options) -> Vec<String> {
-    let mut warnings = if options.text_outlines { Vec::new() } else { metafile_text_warnings(scene) };
-    let page_name = scene.navigation.warning_page_name();
-    let mut linked_shapes = std::collections::BTreeSet::new();
-    for region in &scene.navigation.links {
-        if warnings.len() >= 1000 {
-            break;
+#[cfg(test)]
+mod tests {
+    /// Rounding is idempotent up to and past the 1e12 cut-off, including the value a reviewer
+    /// found moving on a second pass, and keeps NaN and infinities as they are.
+    #[test]
+    fn rounding_is_idempotent() {
+        for v in [0.1 + 0.2, -0.0004, 191.22384110440083, 999_999_999_999.999_4, 1e12, -4_475_245_562_052.979_5, 1e300, f64::INFINITY] {
+            let mut p = kurbo::BezPath::new();
+            p.move_to((v, -v));
+            let once = super::rounded(&p);
+            assert_eq!(super::rounded(&once).to_svg(), once.to_svg(), "{v}");
         }
-        let identity = (region.page, region.shape);
-        let supported = region.link.external_url().is_some();
-        if supported && !linked_shapes.insert(identity) {
-            warnings.push(format!(
-                "SVG: page {page_name} shape {} has additional hyperlinks omitted because only the first supported web link is exported",
-                region.shape
-            ));
-            continue;
-        }
-        let unsupported = region.link.internal_page().is_some() || (!region.link.address.trim().is_empty() && !supported);
-        if unsupported {
-            warnings.push(format!(
-                "SVG: page {page_name} shape {} hyperlink omitted because only safe http and https destinations are supported in a standalone SVG",
-                region.shape
-            ));
-        }
+        let mut p = kurbo::BezPath::new();
+        p.move_to((f64::NAN, -0.0004));
+        assert_eq!(super::d(&p), "MNaN,0");
     }
-    warnings
 }

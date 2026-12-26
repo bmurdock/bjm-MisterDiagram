@@ -2,7 +2,10 @@
 //! https://pdf-issues.pdfa.org/32000-2-2020/clause14.html
 //! Logical PDF structure is independent of vector paint order.
 use super::*;
-use crate::scene::{MetaText, SceneNavigation, TextAnchor};
+use crate::{
+    links::{Links, Target as LinkTarget},
+    scene::{MetaText, TextAnchor},
+};
 use krilla::{
     action::LinkAction,
     annotation::{Annotation, LinkAnnotation, Target},
@@ -31,9 +34,9 @@ impl PageLabels {
         mut self,
         tree: &mut TagTree,
         page: &mut Page,
-        navigation: &SceneNavigation,
+        navigation: &Links,
         view: Affine,
-        destinations: &HashMap<&str, usize>,
+        destinations: &HashMap<u32, (usize, &str)>,
         warnings: &mut Vec<String>,
     ) {
         let mut groups = Vec::new();
@@ -45,51 +48,51 @@ impl PageLabels {
             let owner = owner.map_or_else(String::new, |(source, shape)| format!(" shape {shape} (source page ID {source})"));
             warnings.push(format!("PDF: page {page_name}{owner}: {count} metafile text records kept as outlines (symbol font or glyph indexes)"));
         }
-        for region in &navigation.links {
-            let warn = |warnings: &mut Vec<String>, reason: &str| {
-                if warnings.len() < 1000 {
-                    let source = region.page.map_or_else(String::new, |id| format!(" (source page ID {id})"));
-                    warnings.push(format!("PDF: page {page_name} shape {}{source} hyperlink omitted: {reason}", region.shape));
-                }
-            };
-            let (target, fallback) = if let Some(url) = region.link.external_url() {
-                (Target::Action(LinkAction::new(url.clone()).into()), url)
-            } else if let Some(name) = region.link.internal_page()
-                && let Some(&index) = destinations.get(name)
-            {
-                (Target::Destination(XyzDestination::new(index, Point::from_xy(0., 0.)).into()), name.to_owned())
-            } else {
-                let reason = if region.link.internal_page().is_some() {
-                    "destination page is outside the exported pages or is unresolved"
-                } else {
-                    "unsupported or empty destination"
-                };
-                warn(warnings, reason);
-                continue;
-            };
-            let bounds = region.hit_bounds(view);
-            let Some(rect) = krilla::geom::Rect::from_ltrb(bounds.x0 as f32, bounds.y0 as f32, bounds.x1 as f32, bounds.y1 as f32) else {
-                warn(warnings, "invalid link bounds");
-                continue;
-            };
-            let description = if region.link.description.is_empty() { fallback } else { region.link.description.clone() };
+        // Give a linked member its own text before its enclosing group can claim it.
+        // Add annotations in the opposite order so the member remains on top.
+        let mut annotations = Vec::new();
+        for region in navigation.stacked().into_iter().rev() {
             let mut link = TagGroup::new(StructureTag::Link);
+            let exported = match &region.hyperlink.target {
+                LinkTarget::Address(address) => Some((Target::Action(LinkAction::new(address.clone()).into()), address.as_str())),
+                LinkTarget::Page(id) => {
+                    destinations.get(id).map(|&(index, name)| (Target::Destination(XyzDestination::new(index, Point::from_xy(0., 0.)).into()), name))
+                }
+                LinkTarget::Refused(_) => None,
+            };
+            let bounds = view.transform_rect_bbox(region.area);
+            let flat = bounds.width().min(bounds.height()) < 0.01;
+            let least = if region.one_d || flat { 3. } else { 0. };
+            let bounds = bounds.inflate((least - bounds.width() / 2.).max(0.), (least - bounds.height() / 2.).max(0.));
+            let rect = krilla::geom::Rect::from_ltrb(bounds.x0 as f32, bounds.y0 as f32, bounds.x1 as f32, bounds.y1 as f32);
+            if exported.is_some() && rect.is_none() && warnings.len() < 1000 {
+                warnings.push(format!("PDF: page {page_name} shape {} hyperlink omitted: invalid link bounds", region.shape));
+            }
             if region.ops.start <= region.ops.end {
                 let owned: Vec<_> = self.labels.range(region.ops.clone()).map(|(&index, _)| index).collect();
                 for index in owned {
-                    if let Some((_, label)) = self.labels.remove(&index) {
-                        link.children.extend(label.children);
+                    if let Some((origin, label)) = self.labels.remove(&index) {
+                        if exported.is_some() && rect.is_some() {
+                            link.children.extend(label.children);
+                        } else {
+                            groups.push((origin, label));
+                        }
                     }
                 }
             }
-            if link.children.is_empty() || !region.link.description.is_empty() {
+            let (Some((target, fallback)), Some(rect)) = (exported, rect) else { continue };
+            let description = if region.hyperlink.description.is_empty() { fallback.to_owned() } else { region.hyperlink.description.clone() };
+            if link.children.is_empty() || !region.hyperlink.description.is_empty() {
                 link.tag = StructureTag::Link.with_alt_text(Some(description.clone())).into();
             }
             let annotation = Annotation::new_link(LinkAnnotation::new(rect, target), Some(description));
+            annotations.push((bounds.origin(), link, annotation));
+        }
+        for (origin, mut link, annotation) in annotations.into_iter().rev() {
             link.push(page.add_tagged_annotation(annotation));
             let mut paragraph = TagGroup::new(StructureTag::P);
             paragraph.push(link);
-            groups.push((bounds.origin(), paragraph));
+            groups.push((origin, paragraph));
         }
         groups.extend(self.labels.into_values());
         // Page coordinates are y-down here. Stable ties retain the source order.

@@ -4,7 +4,7 @@
 //! SPDX-License-Identifier: MIT OR Apache-2.0
 //! Preset connectors and explicit custom-geometry connection sites.
 //! ECMA-376 Part 1, 19.3.1.19 (cxnSp), 20.1.9.9 (cxn).
-use super::{dml, emu, shapes};
+use super::{dml, emu};
 use crate::model::connectors::{Connections, Connector};
 use kurbo::{Affine, Point, Rect};
 use misterdiagram_opc::xml::{A, W};
@@ -50,12 +50,12 @@ pub(super) fn write(
     route: &Connector,
     map: &Connections,
     view: Affine,
-    hyperlink: Option<&shapes::LinkTarget>,
+    click: Option<&super::shapes::Click>,
 ) -> Result<(), String> {
     let id = map.ids.get(&node.scope).ok_or("PPTX connector id missing")?;
     w.open0("p:cxnSp");
     w.open0("p:nvCxnSpPr");
-    shapes::c_nv_pr(w, *id, format!("Connector {}", node.id), hyperlink);
+    super::shapes::object(w, A::new().a("id", id).a("name", format!("Connector {}", node.id)), click);
     w.open0("p:cNvCxnSpPr");
     for (tag, attachment) in [("a:stCxn", &route.begin), ("a:endCxn", &route.end)] {
         if let Some(a) = attachment {

@@ -210,8 +210,8 @@ fn cropped_dot_pitch_tracks_fitted_geometry_through_the_last_mark() {
     path.line_to((5., 2.5));
     let drawing = scene::Scene {
         fit_empty: false,
-        navigation: Default::default(),
         pdf_strokes: Default::default(),
+        links: Default::default(),
         warnings: vec![],
         ops: vec![scene::Op::Stroke {
             path,

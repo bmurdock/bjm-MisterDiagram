@@ -236,21 +236,29 @@ impl Style {
         }
     }
 }
-fn svg_text(chars: &[Cell], upper: bool) -> String {
-    let mut text = String::new();
-    for cell in chars {
-        if upper {
-            text.extend(cell.ch.to_uppercase());
-        } else {
-            text.push(cell.ch);
+/// The capital Visio draws for `ch` in All Caps and Small Caps text: always one character, and
+/// `ch` itself when its capital form is several (sharp s, the fi ligature). Observed in Visio
+/// 2021's SVG for 26 letters; Georgian, small Roman numerals and circled letters stay as typed.
+fn capital(ch: char) -> char {
+    let shift = match ch {
+        '\u{10d0}'..='\u{10ff}' | '\u{2170}'..='\u{217f}' | '\u{24d0}'..='\u{24e9}' => return ch,
+        // Greek with iota subscript: the one-character capital, which Rust's mapping splits in two.
+        '\u{1f80}'..='\u{1f87}' | '\u{1f90}'..='\u{1f97}' | '\u{1fa0}'..='\u{1fa7}' => 8,
+        '\u{1fb3}' | '\u{1fc3}' | '\u{1ff3}' => 9,
+        _ => {
+            let mut upper = ch.to_uppercase();
+            return if upper.len() == 1 { upper.next().unwrap_or(ch) } else { ch };
         }
-    }
-    text
+    };
+    char::from_u32(u32::from(ch) + shift).unwrap_or(ch)
+}
+fn svg_char(ch: char, upper: bool) -> char {
+    if upper { capital(ch) } else { ch }
 }
 fn finish_run(run: &mut GlyphRun, cells: &[Cell]) {
     let chars = cells.get(run.chars.0..run.chars.1).unwrap_or_default();
     run.text = chars.iter().map(|c| c.ch).collect();
-    run.svg.text = svg_text(chars, run.svg.upper);
+    run.svg.text = chars.iter().map(|c| svg_char(c.ch, run.svg.upper)).collect();
 }
 
 /// One character of a paragraph after shaping.
@@ -641,11 +649,7 @@ fn shape_item(
     // Visio SVG advances use unkerned metrics (text/align-1-0 and multiline-wrap).
     let features: Vec<_> = misterdiagram_fonts::feature("-kern").into_iter().collect();
     let params = ShapeParams { features: &features, rtl, script, language: lang };
-    let glyphs = if upper {
-        misterdiagram_fonts::shape_range_expanded(face, text, b0..b1, &params, char::to_uppercase)
-    } else {
-        misterdiagram_fonts::shape_range(face, text, b0..b1, &params, |ch| ch)
-    };
+    let glyphs = misterdiagram_fonts::shape_range(face, text, b0..b1, &params, |ch| svg_char(ch, upper));
     let upem = face.upem.max(1.0);
     let scale_of = |cell: &Cell| {
         let st = styles.get(cell.style);

@@ -1,9 +1,9 @@
 # Installing MisterDiagram
 
 MisterDiagram is one file: a command-line program that also runs as an MCP server for AI
-agents. There is no installer and no window. These notes cover the beta binaries on the
-[Releases page](https://github.com/MisterDiagram/MisterDiagram/releases); building from source
-is at the end.
+agents. There is no installer and no window. These notes cover the
+[upstream binaries](https://github.com/MisterDiagram/MisterDiagram/releases).
+For the fork's changes, [build this checkout](#9-building-from-source).
 
 Page numbers are one-based in Visio's order (foreground pages first, then background pages).
 Default PNG and SVG exports select the first foreground page; PDF and PPTX include every foreground page.
@@ -50,7 +50,7 @@ Windows (PowerShell): print the archive's checksum and compare it with its line 
 `SHA256SUMS` (the comparison ignores case):
 
 ```powershell
-(Get-FileHash .\misterdiagram-0.1.0-beta.8-windows-x64.zip -Algorithm SHA256).Hash
+(Get-FileHash .\misterdiagram-0.1.0-beta.11-windows-x64.zip -Algorithm SHA256).Hash
 Select-String windows-x64 .\SHA256SUMS
 ```
 
@@ -141,7 +141,7 @@ So that `misterdiagram` works from any folder:
   afterwards.
 
 `misterdiagram --version` prints the version, the commit it was built from and the platform,
-for example `misterdiagram 0.1.0-beta.8 (0123456789ab, aarch64-apple-darwin)`. Include that
+for example `misterdiagram 0.1.0-beta.11 (0123456789ab, aarch64-apple-darwin)`. Include that
 line in any issue you report.
 
 ## 5. Make and preview your first diagram
@@ -264,13 +264,12 @@ or render.
 
 ## 9. Building from source
 
-If there is no binary for your platform, or you want the latest commit: install Rust stable
-(edition 2024, Rust 1.92 or newer) from [rustup.rs](https://rustup.rs), then
+Install Rust stable (edition 2024, Rust 1.92 or newer) from [rustup.rs](https://rustup.rs).
+Run these commands from the root of your checkout of this fork. For a build that
+uses only the bundled fonts, follow the [rendering check instructions](../tools/render-regression/README.md#check-a-candidate-build).
 
 ```sh
-git clone https://github.com/MisterDiagram/MisterDiagram
-cd MisterDiagram
-cargo build --release -p misterdiagram-cli
+cargo build --locked --release -p misterdiagram-cli
 ./target/release/misterdiagram --version
 ```
 

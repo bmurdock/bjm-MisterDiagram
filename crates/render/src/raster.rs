@@ -162,7 +162,7 @@ mod vector_budget_tests {
             page_size: (1., 1.),
             fit_empty: false,
             warnings: vec![],
-            navigation: Default::default(),
+            links: Default::default(),
             pdf_strokes: Default::default(),
         };
         let options = Options { page_canvas: true, ..Default::default() };
@@ -295,8 +295,8 @@ mod tests {
         let mut scene = Scene {
             ops: vec![Op::Pop],
             warnings: vec![],
-            navigation: Default::default(),
             pdf_strokes: Default::default(),
+            links: Default::default(),
             bounds: Rect::ZERO,
             page_size: (1., 1.),
             fit_empty: false,
@@ -328,8 +328,8 @@ mod tests {
         source.put_pixel(1, 0, image::Rgba([0, 0, 255, 0]));
         let scene = Scene {
             fit_empty: false,
-            navigation: Default::default(),
             pdf_strokes: Default::default(),
+            links: Default::default(),
             warnings: vec![],
             ops: vec![Op::Image { pixels: Arc::new(source), transform: Affine::scale(0.1) }],
             bounds: Rect::new(0., 0., 0.2, 0.1),
@@ -344,8 +344,8 @@ mod tests {
     fn portrait_export_preserves_angles() {
         let scene = Scene {
             fit_empty: false,
-            navigation: Default::default(),
             pdf_strokes: Default::default(),
+            links: Default::default(),
             warnings: vec![],
             ops: vec![],
             bounds: Rect::new(0., 0., 1.5, 4.5),
@@ -387,8 +387,8 @@ mod tests {
         }
         let scene = Scene {
             fit_empty: false,
-            navigation: Default::default(),
             pdf_strokes: Default::default(),
+            links: Default::default(),
             warnings: vec![],
             ops: vec![],
             bounds: Rect::new(0., 0., 1e6, 1e6),
@@ -399,8 +399,8 @@ mod tests {
         for stroke in [kurbo::Stroke::new(f64::NAN), kurbo::Stroke::new(1.).with_dashes(0., [0., 0.])] {
             let scene = Scene {
                 fit_empty: false,
-                navigation: Default::default(),
                 pdf_strokes: Default::default(),
+                links: Default::default(),
                 warnings: vec![],
                 ops: vec![Op::Stroke { path: Rect::new(0., 0., 1., 1.).to_path(0.01), stroke, color: misterdiagram_color::Rgba::BLACK }],
                 bounds: Rect::new(0., 0., 1., 1.),

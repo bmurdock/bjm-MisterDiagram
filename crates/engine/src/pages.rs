@@ -2,6 +2,7 @@
 //! https://learn.microsoft.com/en-us/office/vba/api/visio.pages
 use crate::{Result, Session, edit::*, operation};
 use misterdiagram_model::{Document, Section, Shape};
+use misterdiagram_vsdx::evaluate::{Evaluator, Scope};
 use serde_json::{Value, json};
 
 /// https://learn.microsoft.com/en-us/office/vba/api/visio.pages.add
@@ -247,55 +248,70 @@ pub(crate) fn layer_assign(s: &mut Session, p: &Value) -> Result<Value> {
         Ok(json!({}))
     })
 }
-fn remap_membership(membership: &str, id: u32) -> Result<Option<String>> {
-    let mut changed = false;
-    let mut ids = Vec::new();
-    for token in membership.split(';').filter(|s| !s.is_empty()) {
-        let value = token.parse::<u32>().map_err(operation)?;
-        changed |= value >= id;
-        if value != id {
-            ids.push(if value > id { value - 1 } else { value }.to_string());
-        }
-    }
-    Ok(changed.then(|| ids.join(";")))
+struct MembershipChange {
+    shape: u32,
+    value: String,
+    formula: Option<String>,
 }
-
-fn remove_membership(shapes: &mut [Shape], id: u32, depth: usize) -> Result<()> {
-    if depth > 128 {
-        return Err(operation("shape nesting limit"));
+/// Memberships that change when layer `id` goes and the numbers above it close up: shape ID and
+/// new value. A membership inherited from a master counts, since the shape is on that layer too.
+/// Every other LayerMember cell is left alone, formula included, as Visio leaves it.
+fn changed_memberships(e: &mut Evaluator<'_>, page: u32, shapes: &[Shape], id: u32) -> Result<Vec<MembershipChange>> {
+    enum Source {
+        Stored,
+        Text,
+        Number,
+        Computed,
     }
-    for shape in shapes {
-        if let Some(cell) = shape.sheet.cells.iter_mut().find(|c| c.name.eq_ignore_ascii_case("LayerMember")) {
-            match cell.formula.as_deref() {
-                None | Some("No Formula") => {
-                    if let Some(value) = remap_membership(cell.value.as_deref().unwrap_or(""), id)? {
-                        cell.value = Some(value);
-                    }
+    let mut changes = Vec::new();
+    let mut pending: Vec<_> = shapes.iter().collect();
+    while let Some(shape) = pending.pop() {
+        pending.extend(&shape.shapes);
+        let scope = Scope::PageShape { page, shape: shape.id };
+        let Some(cell) = e.cell(scope, "LayerMember") else { continue };
+        // A stored value can be stale. Read literal formulas directly, and evaluate
+        // computed memberships on the instance before changing any layer rows.
+        use misterdiagram_sheet::Expr;
+        let formula = e.effective_formula(scope, "LayerMember");
+        let (value, source) = match formula.as_deref() {
+            None | Some("Inh" | "No Formula") => (cell.value.clone().unwrap_or_default(), Source::Stored),
+            Some(f) => match misterdiagram_sheet::parse(f) {
+                Ok(Expr::Text(text)) => (text, Source::Text),
+                Ok(Expr::Number(number, None)) if (0. ..=f64::from(u32::MAX)).contains(&number) && number.fract() == 0. => {
+                    (number.to_string(), Source::Number)
                 }
-                Some(formula) => {
-                    use misterdiagram_sheet::Expr;
-                    let (membership, numeric) = match misterdiagram_sheet::parse(formula) {
-                        Ok(Expr::Text(text)) => (text, false),
-                        Ok(Expr::Number(number, None)) if (0. ..=f64::from(u32::MAX)).contains(&number) && number.fract() == 0. => {
-                            (number.to_string(), true)
-                        }
-                        _ => {
-                            return Err(operation(format!(
-                                "cannot delete layer: LayerMember formula on shape {} cannot be safely remapped",
-                                shape.id
-                            )));
-                        }
-                    };
-                    if let Some(value) = remap_membership(&membership, id)? {
-                        cell.formula = Some(if numeric && !value.is_empty() { value.clone() } else { format!("\"{value}\"") });
-                        cell.value = Some(value);
-                    }
-                }
+                _ => (e.evaluate(scope, "LayerMember").text(), Source::Computed),
+            },
+        };
+        let mut ids = Vec::new();
+        let mut changed = false;
+        for token in value.split(';').filter(|s| !s.is_empty()) {
+            let value = token.parse::<u32>().map_err(|_| {
+                operation(format!("shape {} has a LayerMember that is not a list of layer numbers; use layer.assign to set it", shape.id))
+            })?;
+            changed |= value >= id;
+            if value != id {
+                ids.push(if value > id { value - 1 } else { value }.to_string());
             }
         }
-        remove_membership(&mut shape.shapes, id, depth + 1)?;
+        if !changed {
+            continue;
+        }
+        let value = ids.join(";");
+        let formula = match source {
+            Source::Stored => None,
+            Source::Number if !value.is_empty() => Some(value.clone()),
+            Source::Text | Source::Number => Some(format!("\"{value}\"")),
+            Source::Computed => {
+                return Err(operation(format!(
+                    "shape {} has a LayerMember formula that puts it on a layer this deletes or renumbers; use layer.assign to give it plain layer numbers first",
+                    shape.id
+                )));
+            }
+        };
+        changes.push(MembershipChange { shape: shape.id, value, formula });
     }
-    Ok(())
+    Ok(changes)
 }
 /// https://learn.microsoft.com/en-us/office/vba/api/visio.layer.delete
 pub(crate) fn layer_delete(s: &mut Session, p: &Value) -> Result<Value> {
@@ -309,16 +325,25 @@ pub(crate) fn layer_delete(s: &mut Session, p: &Value) -> Result<Value> {
             .enumerate()
             .position(|(i, r)| !r.deleted && r.index.unwrap_or(u32::try_from(i).unwrap_or(u32::MAX)) == id)
             .ok_or_else(|| operation("layer not found"))?;
-        sec.rows.remove(position);
+        // Read memberships first: a formula can refer to the layer rows.
+        let page = doc.pages.get(index).ok_or_else(|| operation("page not found"))?;
+        let themes = misterdiagram_theme::Themes::from_document(doc).map_err(operation)?;
+        // A formula that cannot be evaluated here counts with its stored value.
+        let evaluator = Evaluator::new(doc).map_err(operation)?;
+        let mut evaluator = evaluator.with_theme_host(&themes).with_text_host(&misterdiagram_text::Host).with_cached_fallback();
+        let changes = changed_memberships(&mut evaluator, page.id, &page.shapes, id)?;
+        drop(evaluator);
+        let sec = layer_section(doc, index)?;
+        // A row without IX is numbered by its position, so number the rows before one goes.
         for (i, row) in sec.rows.iter_mut().enumerate() {
-            let old_position = i + usize::from(i >= position);
-            let old = row.index.unwrap_or(u32::try_from(old_position).map_err(operation)?);
-            let new = if old > id { old - 1 } else { old };
-            if row.index.is_some() || usize::try_from(new).map_err(operation)? != i {
-                row.index = Some(new);
-            }
+            let old = row.index.unwrap_or(u32::try_from(i).map_err(operation)?);
+            row.index = Some(if old > id { old - 1 } else { old });
         }
-        remove_membership(&mut page_mut(doc, index)?.shapes, id, 0)?;
+        sec.rows.remove(position);
+        for change in changes {
+            let shape = shape_mut(&mut page_mut(doc, index)?.shapes, change.shape)?;
+            set(&mut shape.sheet, "LayerMember", &change.value, change.formula.as_deref())?;
+        }
         Ok(json!({}))
     })
 }

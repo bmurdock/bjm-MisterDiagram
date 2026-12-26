@@ -85,83 +85,6 @@ pub struct PdfStroke {
     pub stroke: kurbo::Stroke,
     pub compound: bool,
 }
-/// A resolved shape hyperlink retained for vector consumers.
-///
-/// Exporters decide which URI schemes and destinations their formats can safely
-/// represent. Source fields remain separate so evaluation never executes one.
-#[derive(Clone, Debug, Default)]
-pub struct ShapeHyperlink {
-    pub address: String,
-    pub sub_address: String,
-    pub description: String,
-    pub new_window: bool,
-}
-impl ShapeHyperlink {
-    /// The only external schemes emitted by the public exporters.
-    pub fn external_url(&self) -> Option<String> {
-        let value = self.address.trim();
-        let (scheme, remainder) = value.split_once(':')?;
-        if !(scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https")) || value.chars().any(char::is_control) {
-            return None;
-        }
-        let authority = remainder.strip_prefix("//")?.split(['/', '?', '#']).next()?;
-        let host_port = authority.rsplit('@').next()?;
-        if let Some(bracketed) = host_port.strip_prefix('[') {
-            // Only a colon after the closing bracket separates an IPv6 literal from its port.
-            let (address, suffix) = bracketed.split_once(']')?;
-            address.parse::<std::net::Ipv6Addr>().ok()?;
-            if !suffix.is_empty() {
-                let port = suffix.strip_prefix(':')?;
-                if !port.bytes().all(|b| b.is_ascii_digit()) {
-                    return None;
-                }
-                port.parse::<u16>().ok()?;
-            }
-        } else if host_port.is_empty() || host_port.starts_with(':') || host_port.contains(['[', ']']) {
-            return None;
-        }
-        let mut target = value.to_owned();
-        let fragment = self.sub_address.trim();
-        if !fragment.is_empty() && fragment.chars().any(char::is_control) {
-            return None;
-        }
-        if !fragment.is_empty() && !target.contains('#') {
-            target.push('#');
-            target.push_str(fragment);
-        }
-        Some(target)
-    }
-    pub fn internal_page(&self) -> Option<&str> {
-        self.address.trim().is_empty().then(|| self.sub_address.trim()).filter(|value| !value.is_empty())
-    }
-}
-#[derive(Clone, Debug)]
-pub struct LinkRegion {
-    /// Page identity disambiguates same-numbered foreground/background shapes.
-    pub page: Option<u32>,
-    pub shape: u32,
-    pub bounds: Rect,
-    /// Paint operations owned by the source shape, including its label.
-    pub ops: std::ops::Range<usize>,
-    pub link: ShapeHyperlink,
-}
-impl LinkRegion {
-    pub(crate) fn hit_bounds(&self, view: Affine) -> Rect {
-        let bounds = view.transform_rect_bbox(self.bounds);
-        // Keep a straight connector clickable without scaling its padding with the drawing.
-        bounds.inflate(if bounds.width() == 0. { 1. } else { 0. }, if bounds.height() == 0. { 1. } else { 0. })
-    }
-}
-#[derive(Clone, Debug, Default)]
-pub struct SceneNavigation {
-    pub page_name: String,
-    pub links: Vec<LinkRegion>,
-}
-impl SceneNavigation {
-    pub(crate) fn warning_page_name(&self) -> String {
-        self.page_name.chars().take(256).map(|c| if c.is_control() { ' ' } else { c }).collect()
-    }
-}
 #[derive(Clone, Debug)]
 pub struct Scene {
     /// A fitted page with no foreground content keeps its original canvas.
@@ -169,9 +92,10 @@ pub struct Scene {
     pub warnings: Vec<String>,
     pub ops: Vec<Op>,
     pub pdf_strokes: BTreeMap<usize, PdfStroke>,
+    /// Shape hyperlinks for the vector exports; pixels have none.
+    pub links: crate::links::Links,
     pub bounds: Rect,
     pub page_size: (f64, f64),
-    pub navigation: SceneNavigation,
 }
 /// Family naming for editable SVG text.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -204,6 +128,7 @@ pub struct Options {
     pub print: bool,
     pub crop: bool,
     /// SVG/PDF use the physical page; raster exports retain their drawing crop.
+    /// Hyperlinks are evaluated only with this set, since pixels have no use for them.
     pub page_canvas: bool,
     /// Page.Export uses visible geometry and a fixed canvas for empty documents.
     /// https://learn.microsoft.com/en-us/office/vba/api/visio.page.export
@@ -787,10 +712,17 @@ fn page_evaluated_prepared(
         warnings: vec![],
         ops: vec![],
         pdf_strokes: BTreeMap::new(),
+        links: Default::default(),
         bounds: Rect::ZERO,
         page_size: (evaluator.render_number(scope, "PageWidth")? * ratio, evaluator.render_number(scope, "PageHeight")? * ratio),
-        navigation: SceneNavigation { page_name: if p.name.is_empty() { p.name_u.clone() } else { p.name.clone() }, ..Default::default() },
     };
+    scene.links.page = Some(p.id);
+    if options.page_canvas {
+        let name = if p.name.is_empty() { &p.name_u } else { &p.name };
+        // Page metadata is separate from the drawing budget, like the stored ID.
+        // Bound it even for caller-built documents with oversized page names.
+        scene.links.page_name = name.chars().take(256).map(|c| if c.is_control() { ' ' } else { c }).collect();
+    }
     let mut pages = vec![];
     let mut current = p;
     loop {
@@ -863,7 +795,7 @@ fn page_evaluated_prepared(
     if !options.fit && options.visio_export && p.shapes.is_empty() && !p.attributes.contains_key("BackPage") {
         scene.bounds = Rect::new(0., 0., 5., 3.);
     }
-    budget.charge(std::mem::size_of::<Scene>())?;
+    budget.charge(std::mem::size_of::<Scene>() - std::mem::size_of::<crate::links::Links>())?;
     budget.charge(scene.warnings.capacity().saturating_mul(std::mem::size_of::<String>()))?;
     for warning in &scene.warnings {
         budget.charge(warning.capacity())?;
@@ -899,9 +831,9 @@ pub fn master_prepared(evaluator: &mut Evaluator<'_>, index: usize, options: Opt
         warnings: vec![],
         ops: vec![],
         pdf_strokes: BTreeMap::new(),
+        links: Default::default(),
         bounds: Rect::ZERO,
         page_size: (1., 1.),
-        navigation: Default::default(),
     };
     let scope = Scope::Master(m.id);
     let ratio = evaluator.render_number(scope, "PageScale")? / evaluator.render_number(scope, "DrawingScale")?.max(1e-12);
@@ -1160,7 +1092,8 @@ fn shapes(
         let mut children =
             if mode == 0. || mode == 2. { shapes(e, &shape.shapes, parent, part, scale, options, depth + 1, budget, retain)? } else { Vec::new() };
         let mut node = if mode == 0. {
-            EvaluatedShape::hidden(scope, shape, scale, budget)?
+            let link = if options.page_canvas { crate::links::of_shape(e, scope, budget)? } else { None };
+            EvaluatedShape { link, ..EvaluatedShape::hidden(scope, shape, scale, budget)? }
         } else {
             evaluate_shape(e, shape, scope, parent, part, scale, options, mode, budget, retain)?
         };
@@ -1171,51 +1104,6 @@ fn shapes(
         result.push(node);
     }
     Ok(result)
-}
-/// Resolve each Hyperlink row once, retaining its source fields for exporters.
-/// https://learn.microsoft.com/en-us/office/client-developer/visio/address-cell-hyperlinks-section
-fn hyperlinks(e: &mut Evaluator<'_>, scope: Scope, budget: &mut SceneBudget) -> Result<Vec<ShapeHyperlink>, String> {
-    let cells: Vec<_> = e
-        .resolved_named_cells(scope)
-        .into_iter()
-        .filter_map(|named| {
-            let section = named.section.filter(|section| section.name.eq_ignore_ascii_case("Hyperlink"))?;
-            let source = named.row?;
-            let (row, column) = named.name.rsplit_once('.')?;
-            let column = column.to_ascii_lowercase();
-            if !matches!(column.as_str(), "address" | "subaddress" | "description" | "newwindow") {
-                return None;
-            }
-            // Resolved cells are sorted by name. Use merged row order for the first click
-            // target, falling back to the evaluator's one-based Row_N for anonymous rows.
-            let index = e
-                .effective_row_index(scope, section, source)
-                .or(source.index)
-                .or_else(|| row.rsplit_once(".Row_")?.1.parse::<u32>().ok()?.checked_sub(1))
-                .unwrap_or(u32::MAX);
-            Some(((index, row.to_ascii_lowercase()), column, named.name))
-        })
-        .collect();
-    let mut rows = BTreeMap::<(u32, String), ShapeHyperlink>::new();
-    for (row, column, name) in cells {
-        if rows.len() >= 4096 && !rows.contains_key(&row) {
-            return Err("shape hyperlink limit".into());
-        }
-        let link = rows.entry(row).or_default();
-        let value = e.evaluate_snapshot(scope, &name);
-        match column.as_str() {
-            "address" => link.address = value.text(),
-            "subaddress" => link.sub_address = value.text(),
-            "description" => link.description = value.text(),
-            "newwindow" => link.new_window = value.numeric().unwrap_or(0.) != 0.,
-            _ => {}
-        }
-    }
-    let links: Vec<_> = rows.into_values().filter(|link| !link.address.trim().is_empty() || !link.sub_address.trim().is_empty()).collect();
-    for link in &links {
-        budget.charge(link.address.capacity().saturating_add(link.sub_address.capacity()).saturating_add(link.description.capacity()))?;
-    }
-    Ok(links)
 }
 fn evaluate_shape(
     e: &mut Evaluator<'_>,
@@ -1234,9 +1122,9 @@ fn evaluate_shape(
         warnings: Vec::new(),
         ops: Vec::new(),
         pdf_strokes: BTreeMap::new(),
+        links: Default::default(),
         bounds: Rect::ZERO,
         page_size: (1., 1.),
-        navigation: Default::default(),
     };
     let mut text_body = None;
     let mut text_block = None;
@@ -1615,8 +1503,9 @@ fn evaluate_shape(
     }
     let connections = Vec::new();
     let one_d = shape.shape_type.as_deref() != Some("Foreign") && e.cell(scope, "BeginX").is_some();
-    let hyperlinks = hyperlinks(e, scope, budget)?;
+    let link = if options.page_canvas { crate::links::of_shape(e, scope, budget)? } else { None };
     let node = EvaluatedShape {
+        link,
         scope,
         id: shape.id,
         master: shape.master,
@@ -1637,7 +1526,6 @@ fn evaluate_shape(
         text_body,
         text_block,
         has_shadow,
-        hyperlinks,
         content_start,
         foreign_end,
         drawing: scene,
@@ -2035,9 +1923,9 @@ pub fn validate_foreign_parts(document: &Document, selection: misterdiagram_vsdx
             warnings: vec![],
             ops: vec![],
             pdf_strokes: BTreeMap::new(),
+            links: Default::default(),
             bounds: Rect::ZERO,
             page_size: (1., 1.),
-            navigation: Default::default(),
         };
         foreign_image(&mut e, scope, owner, foreign, Affine::IDENTITY, width, height, &mut scene, ForeignMode::Inspect)?;
         // Discard each decoded picture immediately. Retained diagnostics share the

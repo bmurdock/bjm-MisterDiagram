@@ -65,6 +65,10 @@ fn embedded_font(fonts: &mut HashMap<u32, Font>, face: &misterdiagram_fonts::Fon
     fonts.get(&face.id()).cloned().ok_or_else(|| "missing PDF font".into())
 }
 
+/// Links left out of a PDF of these scenes.
+pub fn warnings(scenes: &[Scene]) -> Vec<String> {
+    crate::links::warnings(scenes.iter().map(|s| &s.links), "PDF", &crate::links::page_ids(scenes))
+}
 pub fn render(scenes: &[Scene], options: Options) -> Result<Vec<u8>, String> {
     render_with_warnings(scenes, options).map(|(bytes, _)| bytes)
 }
@@ -85,10 +89,12 @@ fn render_bounded(scenes: &[Scene], options: Options, pixels: usize, output_limi
     let mut pdf = krilla::Document::new();
     let mut raster_budget = VectorRasterBudget::new(pixels);
     let mut fonts: HashMap<u32, Font> = HashMap::new();
-    let mut warnings = Vec::new();
+    let mut warnings = warnings(scenes);
     let mut destinations = HashMap::new();
     for (index, scene) in scenes.iter().enumerate() {
-        destinations.entry(scene.navigation.page_name.as_str()).or_insert(index);
+        if let Some(id) = scene.links.page {
+            destinations.entry(id).or_insert((index, scene.links.page_name.as_str()));
+        }
     }
     let mut tree = TagTree::new();
     let mut outline = Outline::new();
@@ -113,7 +119,7 @@ fn render_bounded(scenes: &[Scene], options: Options, pixels: usize, output_limi
         let view = Affine::scale(72. / (96. * options.scale)) * pixel_view;
         let size = Size::from_wh(width as f32, height as f32).ok_or("PDF page size")?;
         let mut page = pdf.start_page_with(krilla::page::PageSettings::new(size));
-        let page_name = &scene.navigation.page_name;
+        let page_name = &scene.links.page_name;
         let name = if page_name.is_empty() { format!("Page {}", page_index + 1) } else { page_name.clone() };
         outline.push_child(OutlineNode::new(name, XyzDestination::new(page_index, Point::from_xy(0., 0.))));
         let mut labels = structure::PageLabels::default();
@@ -250,7 +256,7 @@ fn render_bounded(scenes: &[Scene], options: Options, pixels: usize, output_limi
             }
         }
         surface.finish();
-        labels.finish(&mut tree, &mut page, &scene.navigation, view, &destinations, &mut warnings);
+        labels.finish(&mut tree, &mut page, &scene.links, view, &destinations, &mut warnings);
         page.finish();
     }
     pdf.set_outline(outline);

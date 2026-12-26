@@ -19,7 +19,7 @@ impl SceneBudget {
     pub fn charge_bytes(&mut self, bytes: usize) -> Result<(), String> {
         self.charge(bytes)
     }
-    pub(super) fn charge(&mut self, bytes: usize) -> Result<(), String> {
+    pub(crate) fn charge(&mut self, bytes: usize) -> Result<(), String> {
         self.remaining = self.remaining.checked_sub(bytes).ok_or("export scene memory limit")?;
         Ok(())
     }
@@ -132,8 +132,8 @@ mod tests {
             fit_empty: false,
             warnings: vec![],
             ops: vec![],
-            navigation: Default::default(),
             pdf_strokes: Default::default(),
+            links: Default::default(),
             bounds: kurbo::Rect::ZERO,
             page_size: (1., 1.),
         };

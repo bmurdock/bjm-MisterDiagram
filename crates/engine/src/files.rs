@@ -212,7 +212,8 @@ pub(crate) fn open(s: &mut Session, p: &Value) -> Result<Value> {
     s.redo.clear();
     Ok(json!({"pages":pages,"macros_removed":s.document.macros_removed}))
 }
-/// Save as a drawing, stencil or template according to the output extension.
+/// Save as a drawing, stencil or template according to the output extension. A stencil made
+/// from a drawing is a copy: the session keeps the drawing's path and unsaved changes.
 /// https://learn.microsoft.com/en-us/office/vba/api/visio.document.saveas
 pub(crate) fn save(s: &mut Session, p: &Value) -> Result<Value> {
     let path = path(p, "path")?;
@@ -241,13 +242,9 @@ pub(crate) fn save(s: &mut Session, p: &Value) -> Result<Value> {
     written.warnings.extend(saved_warnings);
     crate::recovery::unique(&mut written.warnings);
     written.warning_count = written.warning_count.saturating_sub(prior_count).saturating_add(written.warnings.len());
-    if let Some(projection) = &projection
-        && (projection["drawing_pages_omitted"].as_u64().unwrap_or(0) > 1
-            || projection["shapes_omitted"].as_u64().unwrap_or(0) > 0
-            || projection["connections_omitted"].as_u64().unwrap_or(0) > 0)
-    {
-        written.warnings.push(format!(
-            "stencil projection omitted drawing contents from {} page(s): {} shape(s) and {} connection(s); retained one PageSheet metadata entry",
+    if let Some(projection) = &projection {
+        written.warnings.insert(0, format!(
+            "a stencil holds masters only. The stencil projection omitted drawing contents from {} page(s), including {} shape(s) and {} connection(s). Save as .vsdx to keep the drawing.",
             projection["drawing_pages_omitted"], projection["shapes_omitted"], projection["connections_omitted"]
         ));
         written.warning_count = written.warning_count.saturating_add(1);
@@ -342,12 +339,15 @@ pub(crate) fn export(s: &mut Session, p: &Value) -> Result<Value> {
         _ => return Err(operation("unsupported export extension")),
     };
     let mut warnings: Vec<_> = scenes.iter().flat_map(|s| s.warnings.iter().cloned()).take(1000).collect();
-    if ext == "svg" {
-        warnings.extend(svg::warnings(first, options).into_iter().take(1000usize.saturating_sub(warnings.len())));
-    }
-    if ext == "pdf" {
-        warnings.extend(pdf_warnings.into_iter().take(1000usize.saturating_sub(warnings.len())));
-    }
+    crate::recovery::unique(&mut warnings);
+    let format = match ext.as_str() {
+        "svg" => svg::warnings(first, options),
+        "pdf" => pdf_warnings,
+        _ => Vec::new(),
+    };
+    // These come last, so make room for them.
+    warnings.truncate(1000usize.saturating_sub(format.len()));
+    warnings.extend(format.into_iter().take(1000));
     crate::recovery::unique(&mut warnings);
     let mut result = json!({"path":absolute.to_string_lossy(),"bytes":bytes.len(),"pages":scenes.len(),"macros_removed":s.document.macros_removed,"warning_count":warnings.len(),"warnings":warnings});
     if let Some(thumbnail) = thumbnail_png_base64 {

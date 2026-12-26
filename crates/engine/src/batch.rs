@@ -2,60 +2,105 @@
 use crate::{Result, Session, operation, params_size};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
-
-// Only the numeric ID is public. Keep the stable page ID across page reorders,
-// and retire the binding before a later command can recycle its shape ID.
-#[derive(serde::Serialize)]
-#[serde(transparent)]
-struct Reference {
-    id: u32,
-    #[serde(skip)]
-    page: Option<u32>,
+/// The document a set of names was true of, and which of them named an existing shape in it.
+struct Point<'a> {
+    document: std::sync::Weak<misterdiagram_model::Document>,
+    /// The point one command of this batch made this one from.
+    parent: Option<usize>,
+    live: BTreeSet<&'a str>,
 }
-
-fn retire_references(references: &mut BTreeMap<String, Reference>, session: &Session, command: Option<&str>, page: Option<u32>, result: &Value) {
-    if references.is_empty() {
-        return;
+/// Names given in one batch. A shape ID is unique only on its page and only while the shape
+/// exists, so a name keeps the page's stable ID and works only in documents known to hold its
+/// shape. Undo and redo go back to a document, and so to the names that worked in it.
+struct References<'a> {
+    /// Shape ID and page ID; no page for page.add, which returns a page ID.
+    names: BTreeMap<&'a str, (u32, Option<u32>)>,
+    points: Vec<Point<'a>>,
+    current: usize,
+}
+impl<'a> References<'a> {
+    fn new(session: &Session) -> Self {
+        let document = std::sync::Arc::downgrade(&session.document);
+        Self { names: BTreeMap::new(), points: vec![Point { document, parent: None, live: BTreeSet::new() }], current: 0 }
     }
-    match command {
-        Some("file.open" | "file.new") => {}
-        // History navigation can replace the entire document with another
-        // containing the same numeric page and shape IDs.
-        Some("edit.undo" | "edit.redo") if result["changed"] == true => {}
-        Some("page.delete") => {
-            for reference in references.values_mut().filter(|r| r.page == page) {
-                reference.page = None;
-            }
+    fn insert(&mut self, name: &'a str, id: u32, page: Option<u32>) {
+        self.names.insert(name, (id, page));
+        if page.is_some()
+            && let Some(point) = self.points.get_mut(self.current)
+        {
+            point.live.insert(name);
+        }
+    }
+    fn lookup(&self, name: &str, session: &Session, page: Option<u32>) -> Result<Value> {
+        let (id, owner) = self.names.get(name).ok_or_else(|| operation(format!("unknown batch reference ${name}")))?;
+        let owner = owner.filter(|_| self.points.get(self.current).is_some_and(|p| p.live.contains(name)));
+        let Some(owner) = owner else {
+            return Err(operation(format!("batch reference ${name} does not name a shape that still exists")));
+        };
+        // An invalid page parameter is reported by the command itself.
+        if page.is_some_and(|page| page != owner) {
+            let ordinal = session.document.pages.iter().position(|p| p.id == owner).and_then(|i| session.document.page_ordinal(i));
+            let hint = ordinal.map(|n| format!("; it is on page {n}, so pass page: {n}")).unwrap_or_default();
+            return Err(operation(format!("batch reference ${name} is not on this command's page{hint}")));
+        }
+        Ok(Value::from(*id))
+    }
+    /// Names that work now and whose shape is also in the session's document.
+    fn surviving(&self, session: &Session) -> BTreeSet<&'a str> {
+        let mut pages = BTreeMap::<u32, BTreeSet<u32>>::new();
+        let live = self.points.get(self.current).map(|p| p.live.clone()).unwrap_or_default();
+        live.into_iter()
+            .filter(|name| {
+                let Some((id, Some(page))) = self.names.get(name) else { return false };
+                let ids = pages.entry(*page).or_insert_with(|| {
+                    let mut ids = BTreeSet::new();
+                    let mut pending: Vec<_> = session.document.pages.iter().filter(|p| p.id == *page).flat_map(|p| &p.shapes).collect();
+                    while let Some(shape) = pending.pop() {
+                        ids.insert(shape.id);
+                        pending.extend(&shape.shapes);
+                    }
+                    ids
+                });
+                ids.contains(id)
+            })
+            .collect()
+    }
+    /// Follow the document one command produced or, for undo and redo, returned to.
+    fn advance(&mut self, session: &Session, command: &str) {
+        let same = |p: &Point<'_>| std::ptr::eq(p.document.as_ptr(), std::sync::Arc::as_ptr(&session.document));
+        if self.points.get(self.current).is_some_and(same) {
             return;
         }
-        Some("shape.delete" | "shape.ungroup") => {
-            // A deleted group also removes its descendants. Ungrouping keeps them.
-            let Some(current) = session.document.pages.iter().find(|p| Some(p.id) == page) else { return };
-            // Bound the lookup set by the number of aliases, even on a large page.
-            let mut missing = references.values().filter(|r| r.page == page).map(|r| r.id).collect::<BTreeSet<_>>();
-            if missing.is_empty() {
-                return;
-            }
-            let mut pending = current.shapes.iter().collect::<Vec<_>>();
-            while let Some(shape) = pending.pop() {
-                missing.remove(&shape.id);
-                if missing.is_empty() {
-                    return;
+        let history = matches!(command, "edit.undo" | "edit.redo");
+        if history && let Some(target) = self.points.iter().position(same) {
+            let from = |a: usize, b: usize| self.points.get(a).is_some_and(|p| p.parent == Some(b));
+            // One command apart, an ID in both documents is one shape. Farther apart it may not be.
+            if from(target, self.current) || from(self.current, target) {
+                let survivors = self.surviving(session);
+                if let Some(point) = self.points.get_mut(target) {
+                    point.live.extend(survivors);
                 }
-                pending.extend(shape.shapes.iter());
             }
-            for reference in references.values_mut().filter(|r| r.page == page && missing.contains(&r.id)) {
-                reference.page = None;
-            }
+            self.current = target;
             return;
         }
-        _ => return,
-    }
-    for reference in references.values_mut() {
-        reference.page = None;
+        // Undo or redo beyond this batch, or another file: nothing ties its shapes to the names.
+        let (parent, live) = if history || matches!(command, "file.new" | "file.open") {
+            (None, BTreeSet::new())
+        } else {
+            (Some(self.current), self.surviving(session))
+        };
+        self.points.push(Point { document: std::sync::Arc::downgrade(&session.document), parent, live });
+        self.current = self.points.len() - 1;
     }
 }
-
+/// The command that runs and its parameters, looking through `engine.execute`.
+fn effective<'a>(command: &'a str, params: &'a Value) -> (&'a str, &'a Value) {
+    match params.get("command").and_then(Value::as_str) {
+        Some(inner) if command == "engine.execute" => (inner, params.get("params").unwrap_or(&Value::Null)),
+        _ => (command, params),
+    }
+}
 // References are command-surface state only, never document cells or metadata.
 fn reference_name(item: &Value) -> Result<Option<&str>> {
     item.get("as")
@@ -68,7 +113,7 @@ fn reference_name(item: &Value) -> Result<Option<&str>> {
         })
         .transpose()
 }
-fn resolve(value: &mut Value, shape_id: bool, references: &BTreeMap<String, Reference>, page: Option<u32>, depth: usize) -> Result<()> {
+fn resolve(value: &mut Value, shape_id: bool, find: &dyn Fn(&str) -> Result<Value>, depth: usize) -> Result<()> {
     if depth > 64 {
         return Err(operation("batch reference nesting limit"));
     }
@@ -76,14 +121,7 @@ fn resolve(value: &mut Value, shape_id: bool, references: &BTreeMap<String, Refe
         Value::String(text) => {
             if shape_id {
                 if let Some(name) = text.strip_prefix('$') {
-                    let reference = references.get(name).ok_or_else(|| operation(format!("unknown batch reference ${name}")))?;
-                    if reference.page.is_none() {
-                        return Err(operation(format!("batch reference ${name} does not identify a live shape")));
-                    }
-                    if reference.page != page {
-                        return Err(operation(format!("batch reference ${name} belongs to another page; supply its page ordinal")));
-                    }
-                    *value = Value::from(reference.id);
+                    *value = find(name)?;
                 }
             } else if let Some(literal) = text.strip_prefix("$$") {
                 *text = format!("${literal}");
@@ -91,13 +129,13 @@ fn resolve(value: &mut Value, shape_id: bool, references: &BTreeMap<String, Refe
         }
         Value::Array(items) => {
             for item in items {
-                resolve(item, shape_id, references, page, depth + 1)?;
+                resolve(item, shape_id, find, depth + 1)?;
             }
         }
         Value::Object(items) => {
             for (key, item) in items {
                 let is_id = matches!(key.as_str(), "id" | "source" | "target" | "root" | "hub" | "from" | "to" | "ids" | "spokes" | "edges");
-                resolve(item, is_id, references, page, depth + 1)?;
+                resolve(item, is_id, find, depth + 1)?;
             }
         }
         _ => {}
@@ -131,7 +169,7 @@ impl Session {
         let reservations = self.retained_documents().into_iter().cloned().collect::<Vec<_>>();
         let mut results = Vec::new();
         let mut output_bytes = 0usize;
-        let mut references = BTreeMap::new();
+        let mut references = References::new(&candidate);
         for (index, item) in commands.iter().enumerate() {
             let result = (|| {
                 params_size(item)?;
@@ -139,29 +177,24 @@ impl Session {
                     return Err(operation("batch item requires command and optional params/as"));
                 }
                 let command = crate::edit::name(item, "command")?;
-                let target = if command == "engine.execute" {
-                    item.get("params").and_then(|p| p.get("command")).and_then(Value::as_str)
-                } else {
-                    Some(command)
-                };
-                if target == Some("engine.batch") {
+                let (target, args) = effective(command, item.get("params").unwrap_or(&Value::Null));
+                if target == "engine.batch" {
                     return Err(operation("nested batches are not supported; combine commands in one batch"));
                 }
-                if matches!(target, Some("file.save" | "file.export")) {
+                if matches!(target, "file.save" | "file.export") {
                     return Err(operation("save and export write files; run them separately after the batch succeeds"));
                 }
                 let alias = reference_name(item)?;
-                if alias.is_some_and(|name| references.contains_key(name)) {
+                if alias.is_some_and(|name| references.names.contains_key(name)) {
                     return Err(operation("duplicate batch reference name"));
                 }
                 let mut params = item.get("params").cloned().unwrap_or_else(|| json!({}));
-                let args = if command == "engine.execute" { &params["params"] } else { &params };
                 let page = crate::edit::page_index(&candidate, args).ok().and_then(|i| candidate.document.pages.get(i)).map(|p| p.id);
-                resolve(&mut params, false, &references, page, 0)?;
+                resolve(&mut params, false, &|name| references.lookup(name, &candidate, page), 0)?;
                 candidate.read_reservations = reservations.clone();
                 candidate.stencil_reservations = self.retained_stencils();
                 let result = candidate.execute(command, &params)?;
-                retire_references(&mut references, &candidate, target, page, &result);
+                references.advance(&candidate, target);
                 #[cfg(any(test, feature = "test-panic-injection"))]
                 if index == 1 {
                     crate::guard::inject("batch-orchestration");
@@ -170,10 +203,10 @@ impl Session {
                     let id = result
                         .get("id")
                         .and_then(Value::as_u64)
-                        .and_then(|n| u32::try_from(n).ok())
+                        .and_then(|id| u32::try_from(id).ok())
                         .ok_or_else(|| operation("named batch command did not return an id"))?;
-                    let page = if target == Some("page.add") { None } else { page };
-                    references.insert(name.to_owned(), Reference { id, page });
+                    // page.add returns a page ID; every other returned id is a shape on the command's page.
+                    references.insert(name, id, page.filter(|_| target != "page.add"));
                 }
                 output_bytes = output_bytes.saturating_add(serde_json::to_vec(&result).map_err(operation)?.len());
                 if output_bytes > 1024 * 1024 {
@@ -196,6 +229,7 @@ impl Session {
                 }
             }
         }
+        let references: BTreeMap<_, _> = references.names.into_iter().map(|(name, (id, _))| (name, id)).collect();
         self.publish_batch(candidate, json!({"results":results,"references":references}))
     }
     pub(crate) fn publish_batch(&mut self, mut candidate: Self, mut result: Value) -> Result<Value> {

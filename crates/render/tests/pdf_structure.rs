@@ -6,7 +6,7 @@ use hayro_syntax::{
 use misterdiagram_model::skeleton;
 use misterdiagram_render::{
     pdf,
-    scene::{self, LinkRegion, Options, ShapeHyperlink},
+    scene::{self, Options},
 };
 
 fn catalog(pdf: &Pdf) -> Dict<'_> {
@@ -73,27 +73,31 @@ fn bookmarks_target_named_pages_and_labels_follow_their_spatial_order() {
 #[test]
 fn annotations_include_clickable_bounds_and_only_resolvable_supported_targets() {
     let mut doc = skeleton::document(false);
-    doc.pages[0].shapes.push(skeleton::rectangle(1, 1., 1., 2., 1., "Website").unwrap());
+    use misterdiagram_model::{Cell, Row, Section};
     doc.pages.push(skeleton::page(7, "Detail", false));
-    let options = Options { page_canvas: true, ..Default::default() };
-    let mut pages = scene::foreground_pages_budgeted(&doc, options, &mut scene::SceneBudget::default()).unwrap();
-    let end = pages[0].ops.len();
-    for (address, sub, description) in
-        [("https://example.com/docs", "part", "Read documentation"), ("", "Detail", "Details"), ("", "Absent", ""), ("javascript:alert(1)", "", "")]
-    {
-        pages[0].navigation.links.push(LinkRegion {
-            page: Some(doc.pages[0].id),
-            shape: 1,
-            bounds: kurbo::Rect::new(1., 1., 3., 2.),
-            ops: 0..end,
-            link: ShapeHyperlink { address: address.into(), sub_address: sub.into(), description: description.into(), new_window: false },
-        });
+    for (id, address, sub, description) in [
+        (1, "https://example.com/docs", "part", "Read documentation"),
+        (2, "", "Detail", "Details"),
+        (3, "", "Absent", ""),
+        (4, "javascript:alert(1)", "", ""),
+    ] {
+        let mut shape = skeleton::rectangle(id, f64::from(id), 1., 2., 1., "Website").unwrap();
+        let cell = |name: &str, value: &str| Cell { name: name.into(), value: Some(value.into()), ..Default::default() };
+        let row = Row {
+            name: Some("Link".into()),
+            cells: vec![cell("Address", address), cell("SubAddress", sub), cell("Description", description)],
+            ..Default::default()
+        };
+        shape.sheet.sections.push(Section { name: "Hyperlink".into(), rows: vec![row], ..Default::default() });
+        doc.pages[0].shapes.push(shape);
     }
+    let options = Options { page_canvas: true, ..Default::default() };
+    let pages = scene::foreground_pages_budgeted(&doc, options, &mut scene::SceneBudget::default()).unwrap();
     let (bytes, warnings) = pdf::render_with_warnings(&pages, options).unwrap();
     assert_eq!(warnings.len(), 2);
-    assert!(warnings.iter().all(|w| w.contains(&pages[0].navigation.page_name) && w.contains("shape 1")));
-    assert!(warnings[0].contains("unresolved"));
-    assert!(warnings[1].contains("unsupported"));
+    assert!(warnings.iter().all(|w| w.contains(&pages[0].links.page_name)));
+    assert!(warnings[0].contains("shape 3") && warnings[0].contains("not in this drawing"));
+    assert!(warnings[1].contains("shape 4") && warnings[1].contains("not exported"));
     let pdf = Pdf::new(bytes).unwrap();
     let annotations: Vec<_> = pdf.pages()[0].raw().get::<Array>(b"Annots").unwrap().iter::<Dict>().collect();
     assert_eq!(annotations.len(), 2);
@@ -116,4 +120,51 @@ fn annotations_include_clickable_bounds_and_only_resolvable_supported_targets() 
     assert!(matches!(content.first(), Some(Object::Number(_))));
     let Some(Object::Dict(reference)) = content.last() else { panic!("missing tagged link annotation") };
     assert_eq!(reference.get::<Dict>(b"Obj").as_ref(), Some(url));
+}
+
+#[test]
+fn a_linked_child_keeps_its_own_pdf_label_and_annotation() {
+    use misterdiagram_model::{Cell, Row, Section};
+    let linked = |id, label: &str| {
+        let mut shape = skeleton::rectangle(id, 1., 1., 2., 1., label).unwrap();
+        let address = Cell { name: "Address".into(), value: Some(format!("https://example.test/{label}")), ..Default::default() };
+        let row = Row { name: Some("Docs".into()), cells: vec![address], ..Default::default() };
+        shape.sheet.sections.push(Section { name: "Hyperlink".into(), rows: vec![row], ..Default::default() });
+        shape
+    };
+    let mut doc = skeleton::document(false);
+    let mut group = linked(1, "Parent");
+    group.shape_type = Some("Group".into());
+    group.shapes.push(linked(2, "Child"));
+    doc.pages[0].shapes.push(group);
+    let options = Options::default().for_export("pdf");
+    let scene = scene::page(&doc, 0, options).unwrap();
+    assert_eq!(scene.links.items[1].within, Some(0));
+    let pdf = Pdf::new(pdf::render(&[scene], options).unwrap()).unwrap();
+    let annotations: Vec<_> = pdf.pages()[0].raw().get::<Array>(b"Annots").unwrap().iter::<Dict>().collect();
+    assert_eq!(annotations.len(), 2);
+    let root = catalog(&pdf).get::<Dict>(b"StructTreeRoot").unwrap();
+    let section = &children(&children(&root)[0])[0];
+    let paragraphs = children(section);
+    assert_eq!(paragraphs.len(), 2);
+    let mut ids = Vec::new();
+    for (annotation, label) in annotations.iter().zip(["Parent", "Child"]) {
+        assert_eq!(name(&annotation.get::<Dict>(b"A").unwrap(), b"URI"), format!("https://example.test/{label}"));
+        let link = paragraphs
+            .iter()
+            .flat_map(children)
+            .find(|node| {
+                node.get::<Array>(b"K")
+                    .unwrap()
+                    .iter::<Object>()
+                    .any(|kid| matches!(kid, Object::Dict(reference) if reference.get::<Dict>(b"Obj").as_ref() == Some(annotation)))
+            })
+            .unwrap();
+        assert_eq!(role(&link), b"Link");
+        let kids = link.get::<Array>(b"K").unwrap();
+        let content: Vec<_> = kids.iter::<Object>().collect();
+        assert!(matches!(content.as_slice(), [Object::Number(_), Object::Dict(_)]), "each click action owns only its own text");
+        ids.push(kids.flex_iter().next::<i32>().unwrap());
+    }
+    assert_ne!(ids[0], ids[1]);
 }

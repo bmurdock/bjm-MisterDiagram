@@ -434,7 +434,12 @@ impl<'a> Evaluator<'a> {
                 }
                 if named.cell.formula.as_deref() == Some("Inh") {
                     if let std::collections::btree_map::Entry::Vacant(slot) = effective.cells.entry(key) {
-                        if let Some(cell) = super::defaults::cell(scope, &named.name)
+                        // A page sheet keeps the value stored beside F="Inh": the native result is
+                        // that value and dependents recalculate with it, not with the default formula.
+                        // https://learn.microsoft.com/en-us/office/client-developer/visio/cell-elementvisio-xml
+                        let stored_page_value = matches!(scope, Scope::Page(_)) && named.section.is_none() && named.cell.value.is_some();
+                        if !stored_page_value
+                            && let Some(cell) = super::defaults::cell(scope, &named.name)
                             && !self.inheritance.errors.contains_key(&scope)
                             && self.defaults_allowed(scope, &named.name)
                         {
@@ -593,7 +598,7 @@ impl<'a> Evaluator<'a> {
     /// Named row indexes follow the merged sheet, not the position within a sparse
     /// local provider section. Explicit IX stays explicit; new named rows append.
     /// https://learn.microsoft.com/en-us/openspecs/sharepoint_protocols/ms-vsdx/7ae7c325-097c-4225-adf5-e7b8b6695639
-    pub fn effective_row_index(&self, scope: Scope, section: &Section, row: &Row) -> Option<u32> {
+    pub(crate) fn effective_row_index(&self, scope: Scope, section: &Section, row: &Row) -> Option<u32> {
         let name = row.name.as_ref()?;
         self.inheritance
             .named_rows

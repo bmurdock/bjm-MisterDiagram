@@ -11,6 +11,8 @@ contributor contract and [docs/development.md](docs/development.md) for build an
 - Do not commit, embed, publish, trace or closely imitate visual assets from Microsoft, Adobe,
   Avid or Autodesk products, including their installed fonts, icons, themes, templates and sample
   drawings. This restriction also applies to their openly licensed visual designs.
+- Numeric values observed by index in synthetic drawings, such as legacy color sets,
+  are format data. Use them only to render existing files. Keep them out of new themes.
 - Visio-produced files, shipped stencils, COM dumps and Visio screenshots belong only in the
   gitignored local/private corpus. Never include them in repository files, documentation or
   distributable artifacts. See [docs/provenance.md](docs/provenance.md).

@@ -1,5 +1,88 @@
 # Changelog
 
+## 0.1.0-beta.11
+
+Links in exports, and a fix for a way to lose unsaved work.
+
+- **Links survive export:** shape hyperlinks now work in SVG, PDF and PowerPoint exports. Links to
+  another page of the drawing work in PDF and PowerPoint. A link that can't be kept, such as a page
+  link in an SVG, gives a warning. Script addresses are never exported.
+- **Saving a stencil copy no longer counts as saving the drawing:** a `.vssx` file holds masters
+  only, but saving one marked the open drawing as saved, so `file.new` or `file.open` could then
+  replace it and lose its page shapes without asking. The drawing now keeps its path and its
+  unsaved changes, and the reply warns that the pages are not in the file.
+- **Batch names stay with their shape:** in a batch, `$name` could edit a different shape with the
+  same ID after `page.add`, or after its own shape was deleted. That is now an error that says what
+  to do. A batch that relied on a name from another page has to pass that `page`.
+- **Deleting a layer keeps layer formulas:** `layer.delete` replaced every `LayerMember` formula on
+  the page with its value. Formulas the deletion does not affect now stay, as in Visio. If a formula
+  puts a shape on the deleted layer or a later one, the command stops and names the shape. Layers
+  stored without row numbers are also renumbered correctly.
+- **All Caps text keeps letters with no single capital:** "straße" was drawn "STRASE" and is now
+  "STRAßE", as Visio draws it. Ligatures such as "ﬁ", some Greek letters and Georgian text follow
+  Visio too.
+
+The fixes came from reading Brian Murdock's fork (bmurdock/bjm-MisterDiagram), which found the first
+three and pointed at the fourth. Its hyperlink export prompted ours.
+
+Known gaps are unchanged from beta.10.
+
+## 0.1.0-beta.10
+
+Smaller SVG files, and a security update for the JSON parser.
+
+- **Security update:** serde_json goes from 1.0.154 to 1.0.157, which fixes three published
+  advisories (RUSTSEC-2026-0649, -0650 and -0659). The one that matters most here is -0650:
+  crafted JSON could overflow the stack. The MCP server and the batch command both read JSON
+  from outside, so update if either one takes input you don't control.
+- **Shorter SVG paths (#87):** path coordinates were written with about 13 decimals. They are
+  now rounded to 0.001 of a canvas unit (a thousandth of a point on a page). At most 0.025% of
+  a drawing's pixels change, all on antialiased edges.
+- **Smaller connectors with one arrowhead (#87):** a line with different caps at its two ends
+  was written as a traced outline, which is large on a curve (160 KB for one connector in a
+  tester's drawing). It is now written as an ordinary clipped stroke where that is shorter and
+  paints the same.
+
+Together, over 1,405 test drawings, SVG files are 24% smaller in total than beta.9's, 27% with
+`--fit` and 40% with `--text-outlines`, and none got larger. The tester's drawing goes from
+271 KB to 43 KB with `--fit`. PNG output is byte-identical to beta.9 on all of them.
+
+Known gaps are unchanged from beta.9, plus one reported in #87: the hollow in arrowhead 19 is
+slightly smaller than Visio's.
+
+## 0.1.0-beta.9
+
+Faster saves, three colour and gradient fixes found against Visio, and formatted text that
+Visio reads correctly.
+
+- **Text with several runs or paragraphs opens correctly in Visio:** `shape.text` wrote each
+  later run and paragraph with only the cells that run set. Visio reads a missing cell in such
+  a row as zero, so later runs had size 0 and later paragraphs had line spacing 0, and the text
+  collapsed into a smear. Rows after the first now carry every cell, starting from the shape's
+  inherited format. MisterDiagram's own render was not affected.
+- **Faster save (#87):** `save` took 4 to 10 times longer in beta.8 because it evaluated every
+  cell, inherited ones included, to list stored-error warnings. It now checks the cells stored
+  in the file. On a 3,500 shape drawing a save went from 6.4 s to 2.0 s (beta.7: 0.9 s). An
+  error inherited from a master is listed once, on the master, so `warning_count` can be lower
+  than in beta.8. Written files are unchanged.
+- **Older theme colours (#87):** fills written as `THEME("AccentColor3")` and the like, on
+  shapes that carry the older per-shape colour setting (`User.msvThemeColors`), drew with
+  the wrong accents (teal and purple where Visio draws blues). They now use that colour set.
+  All 56 older colour sets are covered, for accent, background, shadow, fill, line and text
+  colours.
+- **Gradient direction (#87):** linear gradients with three or more stops, and theme gradients,
+  ran upside down when the angle had a vertical part. A 90 degree fill now starts at the top,
+  as in Visio. Horizontal gradients look the same.
+- **Page grid spacing stored as inherited (#87):** a page cell saved with a value and
+  `F="Inh"` was read as its default (0 for the grid spacing), which moved connection points
+  snapped to the grid and their connector ends, and raised `#DIV/0!`. The saved value is used.
+- **Docs:** `warnings` in a save reply lists at most 100 recovery warnings; `warning_count` is
+  the full count.
+
+Each fix was measured against Visio 2021 on synthetic drawings. Known gaps are unchanged from
+beta.8: 15 of 307 real drawings still refuse edits, and a stored error is kept, not
+recalculated.
+
 ## 0.1.0-beta.8
 
 Drawings that already hold formula errors can be edited, and large pages export to SVG and PDF.

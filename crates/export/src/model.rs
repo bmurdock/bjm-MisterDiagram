@@ -334,7 +334,7 @@ fn flatten_foreign(page: &mut EvaluatedPage, options: misterdiagram_render::scen
                     ops: content.to_vec(),
                     pdf_strokes: Default::default(),
                     warnings: Vec::new(),
-                    navigation: Default::default(),
+                    links: Default::default(),
                     bounds: n.drawing.bounds,
                     page_size: n.drawing.page_size,
                     fit_empty: n.drawing.fit_empty,
