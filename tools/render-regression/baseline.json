@@ -6,6 +6,15 @@
   "build_artifact_sha256": "19c83f350981357c998a48685ff22dcb41a225fdc031984147f5dba9a990fea8",
   "independent_visio_comparison": false,
   "exports_reproduced_byte_for_byte": 8,
+  "svg_recapture": {
+    "source_commit": "9c9a8af84a6347c0d9b0f0d041c1b61e77e2b3c0",
+    "source_tree": "8e856757e14ec7797a82609b73bf0d31b27684cf",
+    "build_platform": "aarch64-apple-darwin",
+    "rustc": "1.95.0",
+    "build_binary_sha256": "3c88a82aeb77e6bc2419d56f8f9fa7912c4f75d21807f29a9b87abfe6cd2a619",
+    "bundled_fonts": true,
+    "exports_reproduced_byte_for_byte": 2
+  },
   "exports": {
     "office-network/page-1.svg": {
       "view_box": "0 0 936 792",
@@ -32,7 +41,8 @@
       "view_box": "0 0 504 288",
       "font_families": [
         "'Calibri', 'Carlito'"
-      ]
+      ],
+      "source_commit": "9c9a8af84a6347c0d9b0f0d041c1b61e77e2b3c0"
     },
     "multipage/page-2.svg": {
       "view_box": "0 0 360 432",
@@ -40,7 +50,8 @@
         "'Calibri', 'Carlito'",
         "'Cambria', 'Caladea'",
         "'Courier New', 'Cousine'"
-      ]
+      ],
+      "source_commit": "9c9a8af84a6347c0d9b0f0d041c1b61e77e2b3c0"
     },
     "multipage/page-1.png": {
       "pixels": [
@@ -120,14 +131,14 @@
     }
   },
   "sha256": {
-    "README.md": "eb7f44bab58f8baf9613a37d6cdfc2bd96d1f22cb78ced5be7365af1912e84ee",
+    "README.md": "7d4f8bf68d734b9af4fb0d062db632d8821433582630f809addb9889915c7a61",
     "multipage/commands.json": "02734872f185c598fdfc6f23ce6d0de52e840d76e8eb7bdb904f9f86bc98ab45",
     "multipage/document.pdf": "4d9fa77d4dfa75a414384b20a0352814aab1e43a0547b4d8cbf205efad20d721",
     "multipage/multipage.vsdx": "6347d70e566456c9df7022a90099b8da74ef759bae8449bf787b3e7a2b35bd8a",
     "multipage/page-1.png": "a0de741a31dfd0b43337f4ab3bf76554cb29281eb2a7bd7feb772d79facc33c5",
-    "multipage/page-1.svg": "5b06e92b17507bd6774723634c3441e975d7b96207643bdf079d51454f095c3c",
+    "multipage/page-1.svg": "c20ebacf5e290f9102b6b72bc21fd51fdfe114fd6494bf8bf10c8a7c99941dc1",
     "multipage/page-2.png": "6f271e3539e34f5ec42bd5871684105e152089c9f53777ea6adbebeac2406266",
-    "multipage/page-2.svg": "dcb7609b45603ad6c490ed99b8a3eba68636f0b681f872991053aa940e69214e",
+    "multipage/page-2.svg": "ca14535afef33be753a368d882d2f1784da228505c53469ebc5c3f219ce698a1",
     "multipage/pdf-fonts.txt": "61f1809111f489066437d6002297d4da834e89bddbfb111596b28114100bb822",
     "multipage/pdf-info.txt": "0da5d757f9a725729a50e2681e128d6c1b3523db7657493131e6aad034a372ee",
     "multipage/pdf-page-1.png": "2456ffcc250106d1e20ba4aeafbf81e1f2181e2f4ed8c11aa18f2b9d5b72f815",
