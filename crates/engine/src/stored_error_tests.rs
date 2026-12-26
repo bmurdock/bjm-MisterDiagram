@@ -11,7 +11,7 @@ fn run(s: &mut Session, command: &str, params: Value) -> Value {
 fn bytes(s: &Session) -> Vec<u8> {
     misterdiagram_vsdx::write::write(s.document()).unwrap().bytes
 }
-fn patch(s: &Session, change: impl Fn(&str) -> String) -> Session {
+pub(super) fn patch(s: &Session, change: impl Fn(&str) -> String) -> Session {
     let input = bytes(s);
     let mut source = zip::ZipArchive::new(Cursor::new(input)).unwrap();
     let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));

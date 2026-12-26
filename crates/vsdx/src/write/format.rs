@@ -21,15 +21,25 @@ impl SaveKind {
         if self != Self::Stencil {
             return false;
         }
-        let native_stencil = doc
-            .parts
-            .get(&doc.main_part)
-            .and_then(|part| part.content_type.as_deref())
-            .is_some_and(|kind| kind == self.content_type() || kind == "application/vnd.ms-visio.stencil.macroEnabled.main+xml");
-        !native_stencil
-            || !matches!(doc.pages.as_slice(), [page] if sheet_only(doc, page)
-                && !page.attributes.contains_key("BackPage") && !page.attributes.contains_key("Background"))
+        // A new masters-only document retains its one PageSheet. An imported
+        // PageContents part may also carry extensions and relationships that the
+        // stencil drops even when no shapes remain.
+        doc.pages.len() > 1
+            || doc.pages.iter().any(|page| {
+                !page.shapes.is_empty()
+                    || !page.connects.is_empty()
+                    || page.attributes.contains_key("BackPage")
+                    || page.is_background()
+                    || doc.parts.get(&page.part).is_some_and(has_page_data)
+            })
     }
+}
+/// The writer keeps empty Shapes and Connects containers after a deletion.
+fn has_page_data(part: &misterdiagram_model::Part) -> bool {
+    let Some(root) = &part.xml else { return !part.bytes.is_empty() || !part.relationships.is_empty() };
+    !part.relationships.is_empty()
+        || root.attributes.keys().any(|k| k != "xmlns" && k != "xml:space" && !k.starts_with("xmlns:"))
+        || root.elements().any(|e| !(e.is_visio("Shapes") || e.is_visio("Connects")) || !e.attributes.is_empty() || e.elements().next().is_some())
 }
 /// Save a document as a drawing, its document stencil, or a reusable drawing template.
 /// The caller's document is unchanged. Stencils retain a PageSheet-only metadata entry,

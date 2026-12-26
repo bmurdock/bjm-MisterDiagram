@@ -111,8 +111,13 @@ fn capacity_degrades_with_glue_warnings_one_undo_step_and_retry() {
     let initial = run(&mut s, "connect.dynamic", json!({"id":id,"end":"begin","target":1}));
     let before_degradation = s.document().clone();
     let result = run(&mut s, "connect.dynamic", json!({"id":id,"end":"end","target":2}));
+    assert_eq!(result["route_warnings"][0]["page_ordinal"], 1);
     assert_eq!(result["route_warnings"][0]["connector"], id);
     assert_eq!(result["route_warnings"][0]["limit"], "route obstacle count limit");
+    let outline = run(&mut s, "document.inspect", json!({"sections":["outline"]}));
+    assert!(outline["next_cursor"].is_string());
+    assert!(outline.to_string().len() <= 65536);
+    assert_eq!(outline["route_warnings"], result["route_warnings"]);
     let degraded = s.document().clone();
     let undo = run(&mut s, "edit.undo", json!({}));
     assert_eq!(undo.get("route_warnings"), initial.get("route_warnings"));
@@ -143,7 +148,7 @@ fn capacity_degrades_with_glue_warnings_one_undo_step_and_retry() {
     drop(e);
     run(&mut s, "edit.undo", json!({}));
     assert_eq!(s.document(), &before, "degraded edit must undo in one step");
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plan/brief32");
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/engine-tests/route-capacity-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let result = run(&mut s, "file.save", json!({"path":dir.join("degraded.vsdx")}));
     assert!(result["warnings"].as_array().unwrap().iter().any(|v| v.as_str().unwrap().contains(&format!("connector {id}"))));

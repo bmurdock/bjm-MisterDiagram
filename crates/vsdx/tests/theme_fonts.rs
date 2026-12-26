@@ -43,6 +43,39 @@ fn hostile_theme_font_metadata_is_bounded() {
     assert!(Evaluator::new(&document).is_err());
 }
 
+#[test]
+fn theme_membership_uses_content_type_and_accepts_legacy_model_paths() {
+    use misterdiagram_model::THEME_CONTENT_TYPE;
+
+    let theme = b"<theme><fontScheme><minorFont><latin typeface='Contributor Theme Face'/></minorFont></fontScheme></theme>";
+    let mut document = skeleton::document(false);
+    document.parts.insert(
+        "custom/themes/authoritative.xml".into(),
+        Part { bytes: theme.to_vec().into(), content_type: Some(THEME_CONTENT_TYPE.into()), ..Default::default() },
+    );
+    // A malformed XML part beside a canonical theme must remain opaque when
+    // its authoritative content type is not the DrawingML theme type.
+    document.parts.insert(
+        "visio/theme/extra.xml".into(),
+        Part { bytes: b"<not-a-theme>".to_vec().into(), content_type: Some("application/xml".into()), ..Default::default() },
+    );
+    // Caller-built models historically omitted content types for canonical themes.
+    document.parts.insert("visio/theme/legacy.xml".into(), Part { bytes: theme.to_vec().into(), ..Default::default() });
+
+    let _themes = misterdiagram_theme::Themes::from_document(&document).unwrap();
+    assert!(Evaluator::new(&document).is_ok());
+    let evaluator = Evaluator::new(&document).unwrap();
+    assert!((5..=65535).any(|id| evaluator.font_name(id) == Some("Contributor Theme Face")));
+
+    // Import uses the same model rule when deciding which retained parts may
+    // be parsed as XML metadata.
+    document.parts.get_mut("visio/theme/legacy.xml").unwrap().content_type = Some("application/xml".into());
+    let written = misterdiagram_vsdx::write_with_hosts(&document, None, Some(&misterdiagram_text::Host)).unwrap();
+    let imported = misterdiagram_vsdx::import(&written.bytes).unwrap();
+    assert!(imported.parts["custom/themes/authoritative.xml"].xml.is_some());
+    assert!(imported.parts["visio/theme/extra.xml"].xml.is_none());
+}
+
 /// The resolver and evaluator accept both retained and bytes-only theme parts.
 /// https://learn.microsoft.com/en-us/office/client-developer/visio/font-cell-character-section
 #[test]

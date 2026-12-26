@@ -264,16 +264,6 @@ fn foreign_relationship_ids(shapes: &[Shape]) -> Result<BTreeSet<String>> {
     }
     Ok(ids)
 }
-/// Literal custom RGB colors need document table identities on first save.
-/// https://learn.microsoft.com/en-us/office/client-developer/visio/colors-element-visiodocument_type-complextypevisio-xml
-fn collect_colors(sheet: &Sheet, colors: &mut BTreeSet<String>) {
-    for cell in sheet.cells.iter().chain(sheet.sections.iter().flat_map(|s| s.cells.iter().chain(s.rows.iter().flat_map(|r| &r.cells)))) {
-        if let Some(value) = cell.value.as_deref().filter(|v| v.len() == 7 && v.starts_with('#') && v.bytes().skip(1).all(|b| b.is_ascii_hexdigit()))
-        {
-            colors.insert(value.to_ascii_uppercase());
-        }
-    }
-}
 /// Native post-save type for an ordinary 1-D master is 1. Special connector
 /// types and passive imported documents retain their source attributes.
 /// https://learn.microsoft.com/en-us/office/client-developer/visio/master-element-masters_type-complextypevisio-xml
@@ -289,6 +279,8 @@ fn canonical_imported_type(master: &mut misterdiagram_model::Master, source: &Do
     }
     Ok(())
 }
+/// Import the master with its required styles and document palette entries.
+/// https://learn.microsoft.com/en-us/office/client-developer/visio/colors-element-visiodocument_type-complextypevisio-xml
 fn import_master(
     doc: &mut Document,
     source: &Document,
@@ -349,9 +341,9 @@ fn import_master(
         copy.unique_id = misterdiagram_model::skeleton::dynamic_connector().unique_id;
     }
     doc.masters.push(copy);
-    let mut colors = BTreeSet::new();
+    let mut colors = crate::files::PaletteAdditions::default();
     for style in &doc.styles {
-        collect_colors(&style.sheet, &mut colors);
+        colors.collect(&style.sheet)?;
     }
     let mut shapes = doc.masters.iter().flat_map(|m| &m.shapes).collect::<Vec<_>>();
     let mut count = 0usize;
@@ -360,23 +352,10 @@ fn import_master(
         if count > 100000 {
             return Err(operation("master palette traversal limit"));
         }
-        collect_colors(&shape.sheet, &mut colors);
+        colors.collect(&shape.sheet)?;
         shapes.extend(&shape.shapes);
     }
-    for color in colors {
-        if !doc.colors.values().any(|v| v.eq_ignore_ascii_case(&color)) {
-            let index = doc
-                .colors
-                .keys()
-                .copied()
-                .max()
-                .unwrap_or(23)
-                .checked_add(1)
-                .filter(|v| *v < 65536)
-                .ok_or_else(|| operation("palette count limit"))?;
-            doc.colors.insert(index, color);
-        }
-    }
+    colors.apply(doc)?;
     visiting.remove(&source_id);
     Ok(id)
 }
@@ -574,6 +553,9 @@ pub(crate) fn drop_master(s: &mut Session, p: &Value) -> Result<Value> {
 pub(crate) fn new_from_shape(s: &mut Session, p: &Value) -> Result<Value> {
     let selected;
     let p = if p.get("id").is_none() {
+        if page_index(s, p)? != s.selection.page {
+            return Err(operation("selection belongs to another page; supply a shape id for the requested page"));
+        }
         if s.selection.shapes.len() != 1 {
             return Err(operation("select exactly one shape or supply id"));
         }

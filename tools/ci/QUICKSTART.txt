@@ -3,7 +3,7 @@ MisterDiagram quick start
 
 MisterDiagram reads, renders and writes Microsoft Visio files (.vsdx, .vssx, .vstx) without
 Visio. It is a command-line tool and an MCP server for AI agents; there is no window to open.
-This is an alpha: please report what goes wrong (see the end of this file).
+This is a beta: please report what goes wrong (see the end of this file).
 
 1. Install
 ----------
@@ -16,24 +16,16 @@ https://github.com/MisterDiagram/MisterDiagram/blob/master/docs/install.md
   Linux:    chmod +x misterdiagram
   Windows:  if SmartScreen stops it, choose "More info", then "Run anyway"
 
-2. First three commands
------------------------
+2. Make and preview your first diagram
+--------------------------------------
   misterdiagram --version
-  misterdiagram render drawing.vsdx --page 1 drawing.png
   misterdiagram run --batch two-boxes.json --save two-boxes.vsdx
+  misterdiagram render two-boxes.vsdx --page 1 two-boxes.png
 
-The first prints the version. The second renders page 1 of one of your drawings to PNG (.svg
-and .pdf work too). The third builds a drawing from a script. Save this as two-boxes.json:
-
-  {"commands": [
-    {"command": "stencil.open", "params": {"builtin": "network"}},
-    {"command": "master.drop", "params": {"master": "network.router", "x": 2, "y": 4}, "as": "a"},
-    {"command": "master.drop", "params": {"master": "compute.server", "x": 5, "y": 4}, "as": "b"},
-    {"command": "connector.add", "params": {"from": "$a", "to": "$b"}}
-  ]}
-
-Then open two-boxes.vsdx in Visio, or render it. "misterdiagram commands" lists every command
-with its parameters, and "misterdiagram sheet FILE --page 1" prints every evaluated cell.
+The archive includes two-boxes.json next to the binary. The first command prints the version;
+the next two make a labelled router-to-server diagram and preview it as two-boxes.png. Open
+two-boxes.vsdx in Visio if you have it. "misterdiagram commands" lists every command with its
+parameters, and "misterdiagram sheet FILE --page 1" prints every evaluated cell.
 
 3. Use it from an AI agent (MCP)
 --------------------------------

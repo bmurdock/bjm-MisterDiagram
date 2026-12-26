@@ -28,7 +28,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PLATFORMS = ('macos-universal', 'windows-x64', 'windows-arm64', 'linux-x64', 'linux-arm64')
 FONTS = ('arimo', 'caladea', 'carlito', 'cousine', 'noto-sans-symbols2', 'tinos')
 # The fixed member list; gathered files are compared against it, never the other way round.
-NOTICES = ('LICENSE-MIT', 'LICENSE-APACHE', 'ATTRIBUTION.md', 'NOTICE', 'CHANGELOG.md', 'QUICKSTART.txt',
+NOTICES = ('LICENSE-MIT', 'LICENSE-APACHE', 'ATTRIBUTION.md', 'NOTICE', 'CHANGELOG.md', 'QUICKSTART.txt', 'two-boxes.json',
            'THIRD-PARTY-LICENSES.txt')
 
 
@@ -47,6 +47,7 @@ def gather(binary, third_party):
     for name in ('LICENSE-MIT', 'LICENSE-APACHE', 'ATTRIBUTION.md', 'NOTICE', 'CHANGELOG.md'):
         files[name] = ROOT / name
     files['QUICKSTART.txt'] = ROOT / 'tools/ci/QUICKSTART.txt'
+    files['two-boxes.json'] = ROOT / 'tools/ci/two-boxes.json'
     for licence in sorted((ROOT / 'crates/fonts/assets').glob('*/OFL.txt')):
         files[f'fonts/{licence.parent.name}/OFL.txt'] = licence
     return files

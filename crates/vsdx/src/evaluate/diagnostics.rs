@@ -8,12 +8,18 @@ impl Evaluator<'_> {
     /// Stable document identity for warnings and render failures.
     /// https://learn.microsoft.com/en-us/office/client-developer/visio/about-cell-references
     pub fn scope_label(&self, scope: Scope) -> String {
+        let page_label = |id| {
+            self.page_locations
+                .get_or_init(|| self.document.page_locations())
+                .get(&id)
+                .map_or_else(|| format!("page ID {id}"), |(ordinal, page)| page.diagnostic_label(*ordinal))
+        };
         let label = match scope {
             Scope::Document => "document sheet".into(),
-            Scope::Page(page) => format!("page {page} pagesheet"),
+            Scope::Page(page) => format!("{} pagesheet", page_label(page)),
             Scope::Master(master) => format!("master {master} pagesheet"),
             Scope::Style(style) => format!("style sheet {style}"),
-            Scope::PageShape { page, shape } => format!("page {page} shape {shape}"),
+            Scope::PageShape { page, shape } => format!("{} shape {shape}", page_label(page)),
             Scope::MasterShape { master, shape } => format!("master {master} shape {shape}"),
         };
         if let Some(shape) = self.shape(scope) {

@@ -81,6 +81,39 @@ fn r3a_1_unrelated_route_keeps_glued_arc_geometry() {
     connect(&mut s, 6, 4, 5);
     assert_eq!(rows(&s, 3), before, "shape 3 Geometry1 changed by an unrelated connector");
 }
+
+#[test]
+fn fixed_curves_keep_authored_geometry_when_crossing_moves_away() {
+    for (start, end) in [(0.2, 0.8), (0.4, 0.6)] {
+        let mut s = new_page(1);
+        run(&mut s, "shape.draw.rect", json!({"x":1,"y":4,"width":1,"height":1}));
+        run(&mut s, "shape.draw.rect", json!({"x":6,"y":4,"width":1,"height":1}));
+        run(&mut s, "shape.draw.line", json!({"x1":1,"y1":4,"x2":6,"y2":4}));
+        for (name, value) in [("ConFixedCode", 2), ("ObjType", 2)] {
+            run(&mut s, "sheet.set", json!({"id":3,"name":name,"value":value}));
+        }
+        run(&mut s, "sheet.set", json!({"id":3,"name":"Geometry1.X2","formula":format!("Width*{start}")}));
+        run(&mut s, "sheet.row.add", json!({"id":3,"section":"Geometry","section_index":0,"type":"ArcTo"}));
+        run(&mut s, "sheet.set", json!({"id":3,"name":"Geometry1.X3","formula":format!("Width*{end}")}));
+        run(&mut s, "sheet.set", json!({"id":3,"name":"Geometry1.Y3","formula":"0 in"}));
+        run(&mut s, "sheet.set", json!({"id":3,"name":"Geometry1.A3","formula":"0.5 in"}));
+        run(&mut s, "sheet.row.add", json!({"id":3,"section":"Geometry","section_index":0,"type":"LineTo"}));
+        run(&mut s, "sheet.set", json!({"id":3,"name":"Geometry1.X4","formula":"Width*1"}));
+        run(&mut s, "sheet.set", json!({"id":3,"name":"Geometry1.Y4","formula":"0 in"}));
+        run(&mut s, "shape.draw.line", json!({"x1":4,"y1":1,"x2":4,"y2":8}));
+        for (name, value) in [("ConFixedCode", 2), ("ObjType", 2)] {
+            run(&mut s, "sheet.set", json!({"id":4,"name":name,"value":value}));
+        }
+        let before = s.document().pages[0].shapes.iter().find(|shape| shape.id == 3).unwrap().sheet.sections.clone();
+        run(&mut s, "shape.move", json!({"id":4,"x":9,"y":4.5}));
+        let after = &s.document().pages[0].shapes.iter().find(|shape| shape.id == 3).unwrap().sheet.sections;
+        assert_eq!(after, &before, "moving the crossing connector rewrote authored curve rows");
+        assert_eq!(rows(&s, 3).iter().map(|row| row.0.as_str()).collect::<Vec<_>>(), ["MoveTo", "LineTo", "ArcTo", "LineTo"]);
+        assert_eq!(num(&s, 3, "Geometry1.X2"), 5. * start);
+        assert_eq!(num(&s, 3, "Geometry1.X3"), 5. * end);
+        assert_eq!(num(&s, 3, "Geometry1.A3"), 0.5);
+    }
+}
 /// MS LineJumpCode/ConLineJumpCode pages: jumps are added to connectors. Shape 3 is a plain
 /// line (ObjType 0, not routable). W3 observes no jump on either crossing shape.
 #[test]

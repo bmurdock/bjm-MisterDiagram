@@ -30,6 +30,17 @@ pub struct MetaText {
     pub shape: Option<(u32, u32)>,
 }
 impl MetaText {
+    pub(crate) fn face(family: &str, weight: i32, italic: bool) -> std::sync::Arc<misterdiagram_fonts::FontFace> {
+        let style = match (weight >= 600, italic) {
+            (true, true) => "Bold Italic",
+            (true, false) => "Bold",
+            (false, true) => "Italic",
+            _ => "Regular",
+        };
+        let family = family.trim();
+        misterdiagram_fonts::FontDb::global().face(if family.is_empty() { "Arial" } else { family }, style)
+    }
+
     pub(crate) fn charge(&self, budget: &mut SceneBudget) -> Result<(), String> {
         budget.charge_bytes(std::mem::size_of::<Self>())?;
         for s in [&self.text, &self.family, &self.measured_family] {
@@ -43,6 +54,7 @@ impl MetaText {
     }
     pub(crate) fn validate(&self, following: &[Op]) -> Result<(), String> {
         if self.text.len().saturating_add(self.family.len()).saturating_add(self.measured_family.len()) > 16 * 1024 * 1024
+            || self.text.chars().count() > crate::metafile::MAX_NODES
             || !self.size.is_finite()
             || !(0. ..=5000.).contains(&self.size)
             || self.transform.as_coeffs().iter().any(|v| !v.is_finite() || v.abs() > 1e6)

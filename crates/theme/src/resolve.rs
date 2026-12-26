@@ -37,7 +37,7 @@ impl Themes {
         let mut themes = Self::default();
         let mut bytes = 0usize;
         for (name, part) in &document.parts {
-            if !name.starts_with("visio/theme/") || !name.ends_with(".xml") {
+            if !part.is_theme(name) {
                 continue;
             }
             bytes = bytes.checked_add(part.bytes.len()).ok_or(Error::Limit)?;
@@ -157,6 +157,11 @@ impl Themes {
     fn resolve(&self, name: &str, args: &[Value], cx: &mut dyn Context) -> Result<Value, Error> {
         if name == "THEME" && crate::legacy::handles(args) {
             return crate::legacy::resolve(args, cx);
+        }
+        if name == "THEME"
+            && let Some(value) = crate::legacy::accent(args, cx)
+        {
+            return value;
         }
         if name == "THEMEPROP" {
             return self.property(args, cx);

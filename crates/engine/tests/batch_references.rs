@@ -5,6 +5,71 @@ fn run(s: &mut Session, command: &str, params: Value) -> Value {
     s.execute(command, &params).unwrap()
 }
 #[test]
+fn stale_or_cross_page_aliases_never_edit_a_reused_id() {
+    let mut s = Session::new();
+    let draw = json!({"command":"shape.draw.rect","params":{"x":1,"y":1,"width":2,"height":1}});
+    let mut named = draw.clone();
+    named["as"] = json!("first");
+    let label = json!({"command":"shape.text","params":{"id":"$first","text":"Wrong box"}});
+    let add_page = json!({"command":"page.add","params":{"name":"Other"}});
+    let before = s.document().clone();
+    for change in [
+        add_page.clone(),
+        json!({"command":"shape.delete","params":{"id":"$first"}}),
+        json!({"command":"engine.execute","params":{"command":"file.new","params":{"discard":true}}}),
+        json!({"command":"edit.undo"}),
+    ] {
+        let failure = s.execute_batch(&json!({"commands":[named,change,draw,label]})).unwrap_err();
+        assert!(failure.to_string().contains("index 3"), "{failure}");
+        assert_eq!(s.document(), &before);
+        assert!(s.journal().is_empty());
+    }
+    let result = s
+        .execute_batch(&json!({"commands":[named,add_page,draw,
+            {"command":"page.reorder","params":{"page":1,"index":2}},
+            {"command":"engine.execute","params":{"command":"shape.text","params":{"page":2,"id":"$first","text":"Right box"}}}
+        ]}))
+        .unwrap();
+    assert_eq!(result["references"]["first"], 1);
+    let inspected = run(&mut s, "shape.inspect", json!({"page":2,"id":1,"sections":["text"]}));
+    assert_eq!(inspected["text"].as_str().unwrap().trim_end(), "Right box");
+}
+
+#[test]
+fn group_and_page_deletion_retire_references_before_id_reuse() {
+    let draw = json!({"command":"shape.draw.rect","params":{"x":1,"y":1,"width":1,"height":1}});
+    let mut child = draw.clone();
+    child["as"] = json!("child");
+    let add_page = json!({"command":"page.add","params":{"name":"Other"}});
+    let label = json!({"command":"shape.text","params":{"id":"$child","text":"Wrong box"}});
+    for commands in [
+        json!([child,draw,{"command":"shape.group","as":"group","params":{"ids":["$child",2]}},
+            {"command":"shape.delete","params":{"id":"$group"}},draw,label]),
+        json!([add_page,child,{"command":"page.delete","params":{"page":2}},add_page,draw,label]),
+        json!([{"command":"page.add","as":"child","params":{"name":"Other"}},draw,label]),
+    ] {
+        let mut s = Session::new();
+        let before = s.document().clone();
+        let error = s.execute_batch(&json!({"commands":commands})).unwrap_err();
+        assert!(error.to_string().contains("does not name a shape that still exists"), "{error}");
+        assert_eq!(s.document(), &before);
+    }
+}
+
+#[test]
+fn selection_uses_its_own_page_for_master_creation_and_deletion() {
+    let mut s = Session::new();
+    let rect = json!({"x":1,"y":1,"width":2,"height":1});
+    run(&mut s, "shape.draw.rect", rect.clone());
+    run(&mut s, "page.add", json!({"name":"Other"}));
+    run(&mut s, "shape.draw.rect", rect);
+    let selected = s.selection().clone();
+    assert!(s.execute("master.new_from_shape", &json!({"name":"Wrong page","page":1})).is_err());
+    run(&mut s, "shape.delete", json!({"page":1,"id":1}));
+    assert_eq!(s.selection(), &selected);
+    run(&mut s, "master.new_from_shape", json!({"name":"Selected shape"}));
+}
+#[test]
 fn names_resolve_in_order_in_scalar_array_and_nested_edge_ids() {
     let mut s = Session::new();
     run(&mut s, "shape.draw.rect", json!({"x":9,"y":9,"width":1,"height":1}));
@@ -107,4 +172,91 @@ fn nested_batches_are_rejected_before_alias_resolution_or_text_unescaping() {
             .trim_end_matches('\n'),
         "$$cost"
     );
+}
+
+fn draw() -> Value {
+    json!({"command":"shape.draw.rect","params":{"x":1,"y":1,"width":2,"height":1}})
+}
+fn named(name: &str) -> Value {
+    let mut item = draw();
+    item["as"] = json!(name);
+    item
+}
+#[test]
+fn a_name_never_reaches_another_shape_that_has_its_id() {
+    let label = json!({"command":"shape.text","params":{"id":"$first","text":"wrong"}});
+    let page = json!({"command":"page.add","params":{"name":"Other"}});
+    let delete = json!({"command":"shape.delete","params":{"id":"$first"}});
+    let wrapped = json!({"command":"engine.execute","params":{"command":"file.new","params":{"discard":true}}});
+    for (commands, reason) in [
+        (json!([named("first"), page, draw(), label]), "pass page: 1"),
+        (json!([named("first"), delete, draw(), label]), "still exists"),
+        (json!([named("first"), {"command":"edit.undo"}, draw(), label]), "still exists"),
+        (json!([named("first"), wrapped, draw(), label]), "still exists"),
+        (json!([page, named("first"), {"command":"page.delete","params":{"page":2}}, page, draw(), label]), "still exists"),
+        // Deleting a group deletes the named shape inside it.
+        (
+            json!([named("first"), draw(), {"command":"shape.group","as":"g","params":{"ids":["$first",2]}},
+            {"command":"shape.delete","params":{"id":"$g"}}, draw(), label]),
+            "still exists",
+        ),
+        // page.add returns a page ID, which can equal a shape ID.
+        (json!([draw(), {"command":"page.add","as":"first","params":{"name":"Other"}}, draw(), label]), "still exists"),
+    ] {
+        let mut s = Session::new();
+        let before = s.document().clone();
+        let error = s.execute_batch(&json!({"commands":commands})).unwrap_err().to_string();
+        assert!(error.contains("$first") && error.contains(reason), "{commands}: {error}");
+        assert_eq!(s.document(), &before);
+    }
+}
+#[test]
+fn a_name_follows_its_page_through_reorder_and_its_shape_through_ungroup() {
+    let mut s = Session::new();
+    let result = s
+        .execute_batch(&json!({"commands":[
+            named("first"), draw(),
+            {"command":"shape.group","as":"g","params":{"ids":["$first",2]}},
+            {"command":"shape.ungroup","params":{"id":"$g"}},
+            {"command":"page.add","as":"p","params":{"name":"Other"}},
+            {"command":"page.reorder","params":{"page":1,"index":2}},
+            {"command":"engine.execute","params":{"command":"shape.text","params":{"page":2,"id":"$first","text":"right"}}}
+        ]}))
+        .unwrap();
+    assert_eq!(result["references"], json!({"first":1,"g":3,"p":1}));
+    let text = run(&mut s, "shape.inspect", json!({"page":2,"id":1,"sections":["text"]}))["text"].clone();
+    assert_eq!(text.as_str().unwrap().trim_end(), "right");
+}
+#[test]
+fn names_follow_undo_and_redo_to_the_same_shape_only() {
+    let label = |id: &str| json!({"command":"shape.text","params":{"id":id,"text":"changed"}});
+    let inspect = json!({"command":"shape.inspect","as":"a","params":{"id":1,"sections":["text"]}});
+    let (undo, redo) = (json!({"command":"edit.undo"}), json!({"command":"edit.redo"}));
+    let delete = json!({"command":"shape.delete","params":{"id":"$a"}});
+    // Back to a document where the name's own shape exists.
+    for commands in [
+        json!([named("a"), undo, redo, label("$a")]),
+        json!([named("a"), delete, undo, label("$a")]),
+        json!([named("a"), delete, draw(), undo, undo, label("$a")]),
+        json!([draw(), {"command":"shape.move","params":{"id":1,"x":3,"y":3}}, inspect, undo, label("$a")]),
+    ] {
+        let mut s = Session::new();
+        let result = s.execute_batch(&json!({"commands":commands})).unwrap_or_else(|e| panic!("{commands}: {e}"));
+        assert_eq!(result["references"], json!({"a":1}));
+    }
+    // An earlier batch replaced shape 1 in one undo step, so 1 is another shape on the other side.
+    let mut s = Session::new();
+    run(&mut s, "engine.batch", json!({"commands":[draw()]}));
+    run(&mut s, "engine.batch", json!({"commands":[{"command":"shape.delete","params":{"id":1}}, draw()]}));
+    for step in [&undo, &redo] {
+        let error = s.execute_batch(&json!({"commands":[inspect, step, label("$a")]})).unwrap_err().to_string();
+        assert!(error.contains("still exists"), "{error}");
+        // The same through the history of this batch: past its start, then back again.
+        let back = if *step == undo { &redo } else { &undo };
+        s.execute_batch(&json!({"commands":[inspect, step, back, label("$a")]})).unwrap();
+        run(&mut s, "edit.undo", json!({}));
+        if *step == undo {
+            run(&mut s, "edit.undo", json!({}));
+        }
+    }
 }

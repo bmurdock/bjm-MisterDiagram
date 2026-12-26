@@ -30,6 +30,7 @@ misterdiagram-theme.workspace = true
 misterdiagram-text.workspace = true
 misterdiagram-render.workspace = true
 image.workspace = true
+base64 = "0.22"
 misterdiagram-geom.workspace = true
 kurbo.workspace = true
 misterdiagram-route.workspace = true

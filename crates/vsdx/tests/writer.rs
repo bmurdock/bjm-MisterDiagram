@@ -292,6 +292,44 @@ fn deleted_sentinel_extensions_stay_with_their_master_shape() {
     assert_eq!(text, ["seven", "nine"]);
 }
 
+#[test]
+fn duplicate_source_members_keep_the_first_extension() {
+    let mut d = skeleton::document(false);
+    let mut shape = misterdiagram_model::Shape { id: 1, ..Default::default() };
+    shape.sheet.cells.push(Cell { name: "Custom".into(), value: Some("1".into()), ..Default::default() });
+    shape.sheet.sections.push(Section {
+        name: "User".into(),
+        cells: vec![Cell { name: "Value".into(), value: Some("1".into()), ..Default::default() }],
+        rows: vec![Row {
+            name: Some("Row".into()),
+            index: Some(0),
+            cells: vec![Cell { name: "Value".into(), value: Some("1".into()), ..Default::default() }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    d.pages[0].shapes.push(shape);
+    d.parts.get_mut("visio/pages/page1.xml").unwrap().xml = Some(
+        misterdiagram_vsdx::parse_xml(
+            format!(
+                "<PageContents xmlns='{0}'><Shapes><Shape ID='1'><Marker xmlns='urn:misterdiagram:test'>first-shape</Marker><Cell N='Custom'><Marker xmlns='urn:misterdiagram:test'>first-cell</Marker></Cell><Cell N='Custom'><Marker xmlns='urn:misterdiagram:test'>second-cell</Marker></Cell><Section N='User'><Marker xmlns='urn:misterdiagram:test'>first-section</Marker><Cell N='Value'><Marker xmlns='urn:misterdiagram:test'>first-section-cell</Marker></Cell><Row N='Row' IX='0'><Marker xmlns='urn:misterdiagram:test'>first-row</Marker><Cell N='Value'><Marker xmlns='urn:misterdiagram:test'>first-row-cell</Marker></Cell></Row></Section><Section N='User'><Marker xmlns='urn:misterdiagram:test'>second-section</Marker></Section></Shape><Shape ID='1'><Marker xmlns='urn:misterdiagram:test'>second-shape</Marker></Shape></Shapes></PageContents>",
+                skeleton::VISIO_NS
+            )
+            .as_bytes(),
+        )
+        .unwrap()
+        .into(),
+    );
+    let after = import(&write(&d).unwrap().bytes).unwrap();
+    let text = after.parts["visio/pages/page1.xml"].xml.as_ref().unwrap().text();
+    for marker in ["first-shape", "first-cell", "first-section", "first-section-cell", "first-row", "first-row-cell"] {
+        assert!(text.contains(marker), "missing {marker}");
+    }
+    for marker in ["second-shape", "second-cell", "second-section"] {
+        assert!(!text.contains(marker), "retained {marker}");
+    }
+}
+
 // Source V text is a serialization contract, independently of the evaluator's value.
 fn raw_cells(root: &XmlElement) -> Vec<(String, Option<String>, Option<String>, Option<String>, Option<String>)> {
     let mut cells = Vec::new();

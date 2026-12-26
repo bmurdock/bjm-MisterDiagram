@@ -90,6 +90,48 @@ fn foreground_order_background_content_and_package_relationships() {
 }
 
 #[test]
+fn hyperlinks_become_safe_web_and_named_slide_destinations() {
+    let mut doc = skeleton::document(false);
+    doc.pages[0].name = "Overview".into();
+    doc.pages[0].shapes.push(skeleton::rectangle(1, 1., 1., 2., 1., "Go").unwrap());
+    let cell = |name: &str, value: &str| misterdiagram_model::Cell { name: name.into(), value: Some(value.into()), ..Default::default() };
+    doc.pages[0].shapes[0].sheet.sections.push(misterdiagram_model::Section {
+        name: "Hyperlink".into(),
+        rows: vec![misterdiagram_model::Row {
+            name: Some("More".into()),
+            cells: vec![cell("Address", "https://example.test/docs"), cell("SubAddress", "details"), cell("Description", "Read more")],
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    let mut internal = skeleton::rectangle(2, 4., 1., 2., 1., "Details").unwrap();
+    internal.sheet.sections.push(misterdiagram_model::Section {
+        name: "Hyperlink".into(),
+        rows: vec![misterdiagram_model::Row { name: Some("Details".into()), cells: vec![cell("SubAddress", "Details")], ..Default::default() }],
+        ..Default::default()
+    });
+    doc.pages[0].shapes.push(internal);
+    doc.pages.push(skeleton::page(1, "Details", false));
+    let opts = Options { page_canvas: true, ..Default::default() };
+    let out = misterdiagram_export::document(&doc, None, opts).unwrap();
+    let package = Package::open(&out.bytes).unwrap();
+    let slide = package.xml("ppt/slides/slide1.xml").unwrap();
+    let tree = slide.root.path(&["cSld", "spTree"]).unwrap();
+    let relationships = package.rels("ppt/slides/slide1.xml");
+    let clicks: Vec<_> = tree.children_named("sp").filter_map(|shape| shape.path(&["nvSpPr", "cNvPr", "hlinkClick"])).collect();
+    let click = clicks.iter().copied().find(|node| node.attr("action").is_none()).unwrap();
+    let relationship = relationships.get(click.attr("r:id").unwrap()).unwrap();
+    assert_eq!(relationship.type_uri, "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink");
+    assert_eq!(relationship.target, "https://example.test/docs#details");
+    assert!(relationship.external);
+    let jump = clicks.iter().copied().find(|node| node.attr("action") == Some("ppaction://hlinksldjump")).unwrap();
+    let jump_relationship = relationships.get(jump.attr("r:id").unwrap()).unwrap();
+    assert_eq!(jump_relationship.type_uri, "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide");
+    assert_eq!(jump_relationship.target, "ppt/slides/slide2.xml");
+    assert!(!jump_relationship.external);
+}
+
+#[test]
 fn malformed_sizes_paths_and_page_counts_refuse_without_panicking() {
     let doc = original();
     let opts = Options::default();

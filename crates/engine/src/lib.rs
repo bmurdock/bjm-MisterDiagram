@@ -238,7 +238,10 @@ impl Session {
                 Ok(result)
             },
             |s, result| {
-                s.add_route_warnings(result);
+                // Outlines already include route metadata in their own 64 KiB continuation budget.
+                if id != "document.inspect" || result.get("route_warnings").is_none() {
+                    s.add_route_warnings(result);
+                }
                 result_budget(result)
             },
         )
@@ -256,19 +259,17 @@ impl Session {
         }
         self.route_warnings.retain(|(page, id), _| self.document.pages.iter().any(|p| p.id == *page && contains(&p.shapes, *id, 0)));
     }
+    fn route_warning_records(&self) -> impl Iterator<Item = Value> + '_ {
+        let locations = self.document.page_locations();
+        self.route_warnings.iter().map(move |((page, id), limit)| {
+            serde_json::json!({"page":page,"page_ordinal":locations.get(page).map(|(ordinal, _)| ordinal),"connector":id,"limit":limit})
+        })
+    }
     fn add_route_warnings(&self, result: &mut Value) {
         if let Some(object) = result.as_object_mut() {
             object.remove("route_warnings");
             if !self.route_warnings.is_empty() {
-                object.insert(
-                    "route_warnings".into(),
-                    serde_json::json!(
-                        self.route_warnings
-                            .iter()
-                            .map(|((page, id), limit)| serde_json::json!({"page":page,"connector":id,"limit":limit}))
-                            .collect::<Vec<_>>()
-                    ),
-                );
+                object.insert("route_warnings".into(), Value::Array(self.route_warning_records().collect()));
             }
         }
     }

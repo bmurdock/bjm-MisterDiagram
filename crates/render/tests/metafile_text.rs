@@ -60,11 +60,87 @@ fn metafile_records_are_searchable_clipped_and_symbol_safe() {
     // Captured from the same saved original fixture using the base release binary.
     assert_eq!(hash, 0x15d1f20452beb3f0);
     assert_eq!(image, raster::render(&legacy(s.clone()), Options::default()).unwrap());
-    assert_eq!(
-        misterdiagram_render::pdf::render(std::slice::from_ref(&s), Options::default()).unwrap(),
-        misterdiagram_render::pdf::render(&[legacy(s)], Options::default()).unwrap()
-    );
+    let (bytes, warnings) = misterdiagram_render::pdf::render_with_warnings(std::slice::from_ref(&s), Options::default()).unwrap();
+    assert_eq!(warnings.len(), 1);
+    assert!(warnings[0].contains("shape 7") && warnings[0].contains("2 metafile text records"));
+    let tagged = hayro_syntax::Pdf::new(bytes).unwrap();
+    let original = hayro_syntax::Pdf::new(misterdiagram_render::pdf::render(&[legacy(s)], Options::default()).unwrap()).unwrap();
+    // The semantic text layer must not add glyph outlines or repaint any of the original paths.
+    let path_ops = |pdf: &hayro_syntax::Pdf| {
+        let mut ops = pdf.pages()[0].typed_operations();
+        let mut paths = Vec::new();
+        use hayro_syntax::content::ops::TypedInstruction as T;
+        while let Some(op) = ops.next() {
+            if matches!(op, T::MoveTo(_) | T::LineTo(_) | T::CubicTo(_) | T::FillPathNonZero(_) | T::FillPathEvenOdd(_)) {
+                paths.push(format!("{op:?}"));
+            }
+        }
+        paths
+    };
+    let paths = path_ops(&tagged);
+    assert!(!paths.is_empty());
+    assert_eq!(paths, path_ops(&original));
+    let page = &tagged.pages()[0];
+    let mut ops = page.typed_operations();
+    let mut transparent = false;
+    let mut shown = 0;
+    use hayro_syntax::content::ops::TypedInstruction as T;
+    while let Some(op) = ops.next() {
+        match op {
+            T::SetGraphicsState(state) => {
+                let state = page.resources().get_ext_g_state(state.0).unwrap();
+                if let Some(alpha) = state.get::<f32>(b"ca") {
+                    transparent = alpha == 0.;
+                }
+            }
+            T::ShowText(_) | T::ShowTexts(_) => {
+                assert!(transparent, "metafile text must not paint a second time");
+                shown += 1;
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(shown, 2);
+    let mut records = pdf_replacement_text(&tagged);
+    records.sort();
+    assert_eq!(records, [b"Centred".as_slice(), b"Searchable 144F".as_slice()]);
 }
+fn pdf_replacement_text(pdf: &hayro_syntax::Pdf) -> Vec<Vec<u8>> {
+    use hayro_syntax::object::{Name, Object, String as PdfString};
+    pdf.objects()
+        .into_iter()
+        .filter_map(|o| {
+            let Object::Dict(dict) = o else { return None };
+            let value = dict.get::<PdfString>(b"ActualText")?;
+            assert_eq!(dict.get::<Name>(b"S").unwrap().as_ref(), b"Span");
+            Some(value.as_bytes().to_vec())
+        })
+        .collect()
+}
+#[test]
+fn metafile_pdf_preserves_unicode_in_actual_text_and_glyph_mapping() {
+    use hayro_syntax::{Pdf, object::Object};
+    let text = "Café Ωmega";
+    let options = Options::default();
+    let page = scene::page(&document(recipe::file(&[recipe::text((20, 30), &text.encode_utf16().collect::<Vec<_>>(), 0)])), 0, options).unwrap();
+    let pdf = Pdf::new(misterdiagram_render::pdf::render(&[page], options).unwrap()).unwrap();
+    let expected: Vec<_> = [0xfe, 0xff].into_iter().chain(text.encode_utf16().flat_map(u16::to_be_bytes)).collect();
+    assert_eq!(pdf_replacement_text(&pdf), [expected]);
+    let cmap = pdf
+        .objects()
+        .into_iter()
+        .find_map(|o| {
+            let Object::Stream(stream) = o else { return None };
+            let bytes = stream.decoded().ok()?;
+            let data = std::str::from_utf8(&bytes).ok()?;
+            data.contains("beginbfchar").then(|| data.to_ascii_uppercase())
+        })
+        .unwrap();
+    for mapping in ["<00E9>", "<03A9>"] {
+        assert!(cmap.contains(mapping), "missing ToUnicode mapping {mapping}");
+    }
+}
+
 #[test]
 fn metafile_text_spans_and_numbers_are_hostile_input() {
     let s = scene::page(&document(recipe::fixture()), 0, Options::default()).unwrap();

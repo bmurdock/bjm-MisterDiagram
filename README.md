@@ -1,5 +1,14 @@
 # MisterDiagram
 
+> **About this fork**
+>
+> This branch integrates [upstream beta.11](https://github.com/MisterDiagram/MisterDiagram/releases/tag/v0.1.0-beta.11)
+> with the fork's [editing and export safeguards](docs/mcp.md), PDF bookmarks,
+> searchable text and [rendering checks](tools/render-regression/README.md).
+> The downloads and Visio measurements below belong to upstream. To try the fork,
+> [build this checkout](docs/install.md#9-building-from-source). Its regression
+> fixtures compare MisterDiagram builds and do not measure Visio compatibility.
+
 <img src="docs/images/misterdiagram.png" alt="A gloved hand presenting a diagram beneath a lifted cloche" width="240">
 
 *Your diagrams, as requested.* (Visio files without Visio!)
@@ -16,8 +25,8 @@ It reads and writes Visio drawings, stencils and templates, renders them to PNG,
 and exports them to PowerPoint. Each claim below has been measured against what Visio 2021 (and
 PowerPoint 2021, for the export) does with the same file.
 
-**Download:** [MisterDiagram 0.1.0-beta.8](https://github.com/MisterDiagram/MisterDiagram/releases/tag/v0.1.0-beta.8),
-the eighth beta (edits on drawings with stored formula errors, large pages to SVG and PDF), for macOS
+**Upstream download** [MisterDiagram 0.1.0-beta.11](https://github.com/MisterDiagram/MisterDiagram/releases/tag/v0.1.0-beta.11),
+the eleventh beta (links in exports, a fix for losing unsaved work), for macOS
 (universal), Windows (x64 and arm64) and Linux (x64 and arm64). The
 binaries are unsigned; [docs/install.md](docs/install.md) covers checksums, the first-run
 warnings and MCP setup. Testers wanted: see [below](#testers-wanted).
@@ -26,6 +35,39 @@ warnings and MCP setup. Testers wanted: see [below](#testers-wanted).
 
 *MisterDiagram's own renders. Each label gives the mean per-pixel distance from Visio 2021's PNG
 export of the same file, measured by the test harness; Visio's exports stay out of the repository.*
+
+## Looking for a GUI?
+
+MisterDiagram is headless by design. If you want a desktop app that opens and edits Visio files,
+these open-source projects have one (the ones I know of, in alphabetical order):
+
+- [DiaCraft](https://github.com/intergrado/diacraft): desktop and browser editor for Visio and
+  OpenDocument drawings, with a CLI and an MCP server.
+- [LayoutCraft](https://github.com/robinl-sys/LayoutCraft): desktop editor that opens Visio
+  (including older `.vsd`), draw.io and Excalidraw files, with an MCP server.
+- [Tarahi](https://github.com/baradhili/Tarahi): desktop editor in the style of Visio 2016, with
+  a CLI.
+
+All three are Rust and MIT or Apache-2.0, like this project. They are independent of
+MisterDiagram.
+
+## Testing against Visio
+
+If you are building your own Visio-compatible tool and you have a licensed copy of Visio, you
+can make the reference drawings this project is tested against.
+[`tools/oracle/make-corpus.ps1`](tools/oracle/make-corpus.ps1) drives Visio through COM and
+writes about 200 small drawings with one feature each: fill patterns and gradients, line
+patterns and weights, every line end from 0 to 45 at three sizes, text layout, connectors and
+routing, a page theme. Beside each drawing it saves Visio's own PNG, SVG and PDF and a dump of
+every ShapeSheet cell, so you can compare your output with Visio's, picture by picture.
+
+Two things to know before you run it:
+
+- It was written for my test VM and has only been run there. The output folder on its first
+  line needs changing, it loads `common.ps1` from the same folder, and the image drawings
+  expect the sample files that `make-assets.py` makes.
+- The drawings it makes embed Microsoft's masters, so keep them out of a public repository, as
+  this project does.
 
 ## Use it with Claude
 
@@ -40,22 +82,25 @@ export of the same file, measured by the test harness; Visio's exports stay out 
    Any MCP client works the same way: `misterdiagram mcp` speaks MCP over stdin and stdout.
    [docs/install.md](docs/install.md#6-use-it-from-an-ai-agent-mcp) has the setup for other
    clients and for Windows paths.
-3. Ask for a drawing, and say where to save it: "draw our two-office network with a firewall in
-   each and save it as offices.vsdx", then "export it to PNG" or "export it to PowerPoint".
+3. Ask for a drawing and give it an absolute output path: "draw our two-office network with a
+   firewall in each and save it as `/Users/you/Documents/offices.vsdx`" (or
+   `C:\\Users\\you\\Documents\\offices.vsdx` on Windows), then "export it to PNG" or "export it
+   to PowerPoint". Relative paths resolve from the folder that starts the MCP server, which may
+   not be the folder you expect.
 
 The server has seventeen tools: open, save, render and export documents, inspect documents and
 shapes, search and open stencils, drop masters, connect shapes, read and set ShapeSheet cells,
 and run any engine command or a batch of them. [docs/mcp.md](docs/mcp.md) lists them with examples, including the office, SAN and
 fabric drawings the tests build.
 
-## What works today (2026-11-15, 0.1.0-beta.8)
+## What works today (2026-12-24, 0.1.0-beta.11)
 
 - **Open** .vsdx, .vssx and .vstx files, and the macro-enabled .vsdm, .vssm and .vstm (the VBA
   is dropped). Every stencil and template that ships with Visio 2021 opens.
 - **Evaluate** the ShapeSheet the way Visio does, with inheritance from masters, style sheets
   and document defaults.
 - **Render** pages and stencils to PNG, SVG and PDF, close to Visio's own export. Text in SVG
-  and PDF stays real text you can search and select.
+  and PDF stays real text you can search and select, and shape hyperlinks work.
 - **Write** drawings Visio opens without a repair prompt, including drawings built from scratch.
 - **Draw** shapes, stencil masters, shape data, hyperlinks and layers, with connectors glued to
   their shapes and routed the way Visio routes them, line jumps included. Tree, row and fan
@@ -163,19 +208,16 @@ elsewhere); the 28 of 29 geometry witnesses still hold.
 
 </details>
 
-## New in 0.1.0-beta.8
+## Editing and export changes in this fork
 
-- A drawing that already holds a formula error or a formula cycle can be inspected and edited
-  (#119). The cell keeps its formula and saved value, as in Visio; a new failing formula is
-  still refused.
-- Connection points saved without direction or type cells, or in the `A` to `D` row form, no
-  longer block edits.
-- `render` to SVG or PDF keeps the size of a large page, up to 65,535 px per side at 96 dpi
-  (#120).
+- This fork exports HTTP and HTTPS shape links in SVG, PDF and PowerPoint. Links to another
+  page of the drawing work in PDF and PowerPoint. See [link handling and warnings](docs/mcp.md#links-and-pdf-navigation).
+- Saving a stencil (.vssx) copy of a drawing no longer marks the drawing as saved. Before, the
+  next `file.new` or `file.open` could throw its shapes away without asking.
+- In a batch, `$name` can no longer reach a different shape that has the same ID.
+- Deleting a layer keeps layer formulas, and All Caps text draws "ß" and ligatures as Visio does.
 
-On 307 real drawings that open, one added rectangle is accepted on 292 (290 on beta.7). For
-drawings without stored errors, output is byte-identical to beta.7. The full list of changes
-is in [CHANGELOG.md](CHANGELOG.md).
+See the [upstream release notes](CHANGELOG.md) for changes in beta.9 through beta.11.
 
 ## Testers wanted
 
@@ -199,6 +241,20 @@ Report each finding as an [issue](https://github.com/MisterDiagram/MisterDiagram
 with the command you ran and what you expected. Please do not attach drawings that hold
 customer names, addresses or other private data: a small file that shows the same problem,
 or a screenshot and a description, is enough.
+
+## Make your first diagram
+
+The release archive includes `two-boxes.json` next to the binary. These two commands work in
+macOS Terminal, Linux shells and PowerShell; they create a labelled router-to-server diagram and
+its PNG preview:
+
+```sh
+misterdiagram run --batch two-boxes.json --save two-boxes.vsdx
+misterdiagram render two-boxes.vsdx --page 1 two-boxes.png
+```
+
+Open `two-boxes.vsdx` in Visio if you have it. [The installation guide](docs/install.md#5-make-and-preview-your-first-diagram)
+explains the archive and output behavior.
 
 ## Command line
 
@@ -224,7 +280,8 @@ To build from source you need Rust stable with edition 2024:
 
 ```sh
 cargo build --release
-target/release/misterdiagram info drawing.vsdx
+target/release/misterdiagram run --batch tools/ci/two-boxes.json --save two-boxes.vsdx
+target/release/misterdiagram render two-boxes.vsdx --page 1 two-boxes.png
 ```
 
 ### Generate a drawing
@@ -238,13 +295,13 @@ repository root. The built-in network library provides eleven semantic device ma
 # Contributor-original office network, MIT OR Apache-2.0. Run from the repository root.
 set -euo pipefail
 cli="${MISTERDIAGRAM_CLI:-target/debug/misterdiagram}"
-out="${1:-target/office-network}"; image="${2:-docs/images/office-network.png}"
+out="${1:-target/office-network}"; image="${2:-$out/office-network.png}"
 mkdir -p "$out" "$(dirname "$image")"
 args=(--cmd 'stencil.open={"builtin":"network"}')
 names=('Sky Internet' 'Alder Firewall' 'Birch Router' 'Cedar Core' 'Elm Access' 'Fir Access' 'Grove Server' 'Hazel Wi-Fi' 'Iris PC' 'Juniper PC')
 masters=(network.cloud network.firewall network.router network.switch.core network.switch.access network.switch.access compute.server network.wireless_ap compute.desktop compute.desktop)
 for i in "${!names[@]}"; do
-  args+=(--cmd "master.drop={\"master\":\"${masters[$i]}\"}" --cmd "shape.text={\"id\":$((i+1)),\"text\":\"${names[$i]}\"}")
+  args+=(--cmd "master.drop={\"master\":\"${masters[$i]}\",\"text\":\"${names[$i]}\",\"font\":{\"size\":18,\"bold\":true,\"align\":1}}")
 done
 args+=(--cmd 'layout.tree={"root":1,"edges":[[1,2],[2,3],[3,4],[4,7],[4,5],[4,6],[5,9],[6,10],[6,8]],"gutter_x":2,"gutter_y":0.5,"fit_page":true}')
 "$cli" run "${args[@]}" --save "$out/office-network.vsdx"
@@ -254,8 +311,11 @@ args+=(--cmd 'layout.tree={"root":1,"edges":[[1,2],[2,3],[3,4],[4,7],[4,5],[4,6]
 
 ![An invented office network made by the CLI](docs/images/office-network.png)
 
-The same script is [tools/examples/office-network.sh](tools/examples/office-network.sh).
-It saves `target/office-network/office-network.vsdx` and renders the image above.
+The same script is [tools/examples/office-network.sh](tools/examples/office-network.sh). It models
+an internet connection through a firewall and router to a core switch, then branches to access
+switches, Wi-Fi, a server and two PCs. It saves
+`target/office-network/office-network.vsdx` and renders
+`target/office-network/office-network.png`; it does not overwrite the README image.
 Check it with `python3 tools/check-layout.py target/office-network/office-network.vsdx --cli target/debug/misterdiagram --root 1 --fit-page`.
 `run` commits each command separately. Page numbers are one-based in Visio's order (foreground pages first, then background pages), shape IDs are
 document IDs, lengths use inches and angles use radians. `commands` and `describe`
@@ -279,6 +339,7 @@ MCP, layout and PowerPoint export) are met and independently reviewed, each unde
 rulings recorded in the roadmap. The commands and MCP tools are settled; the work from here is
 correctness and fidelity, driven by tester reports. There is no GUI and none is planned in this
 repo, but anyone is welcome to build one on top: the core is the part that has to be right.
+See [Looking for a GUI?](#looking-for-a-gui) for projects that have one.
 
 The canonical repository is
 [github.com/MisterDiagram/MisterDiagram](https://github.com/MisterDiagram/MisterDiagram).
