@@ -3,10 +3,35 @@
 use super::*;
 
 pub(super) type CellKey = (Scope, String);
+pub(super) struct MovedShape<'a> {
+    pub element: &'a XmlElement,
+    pub namespaces: Vec<(&'a str, &'a str)>,
+}
+
+/// Opaque values can reference prefixes without using them in element or
+/// attribute names. Carry the old group bindings, outermost first, so nearer
+/// declarations (including the shape's own) take precedence on the new parent.
+/// https://www.w3.org/TR/xmlschema-2/#QName
+fn inherited_namespaces<'a>(
+    bindings: &[(&'a str, &'a str)],
+    entries_left: &mut usize,
+    bytes_left: &mut usize,
+) -> Result<Vec<(&'a str, &'a str)>, WriteError> {
+    // One wide group may have many children. Bound the fan-out before copying.
+    *entries_left = entries_left.checked_sub(bindings.len()).ok_or_else(|| error("shape namespace count limit"))?;
+    for (name, value) in bindings {
+        let size = name.len().saturating_add(value.len()).saturating_add(4);
+        *bytes_left = bytes_left.checked_sub(size).ok_or_else(|| error("shape namespace byte limit"))?;
+    }
+    Ok(bindings.to_vec())
+}
+
 #[derive(Default)]
-pub(super) struct SourceState {
+pub(super) struct SourceState<'a> {
     pub changed: BTreeSet<CellKey>,
     pub contexts: BTreeSet<Scope>,
+    pub reparented: BTreeMap<Scope, MovedShape<'a>>,
+    pub removed: BTreeSet<Scope>,
 }
 
 fn listing_index<'a>(doc: &'a Document, listing: &str, item: &str) -> BTreeMap<u32, &'a XmlElement> {
@@ -19,11 +44,13 @@ fn listing_index<'a>(doc: &'a Document, listing: &str, item: &str) -> BTreeMap<u
         .unwrap_or_default()
 }
 
-impl SourceState {
-    pub fn new(doc: &Document, evaluator: &Evaluator<'_>) -> Result<Self, WriteError> {
+impl<'a> SourceState<'a> {
+    pub fn new(doc: &'a Document, evaluator: &Evaluator<'_>) -> Result<Self, WriteError> {
         let mut original: BTreeMap<CellKey, std::collections::VecDeque<_>> = BTreeMap::new();
         let mut original_count = 0usize;
         let mut contexts = BTreeSet::new();
+        let mut reparented = BTreeMap::new();
+        let mut entries_left = crate::MAX_RETAINED_XML_NODES;
         let mut sheets = BTreeMap::new();
         let mut colors_changed = false;
         let mut fonts_changed = false;
@@ -35,15 +62,8 @@ impl SourceState {
                 .filter(|e| e.is_visio("ColorEntry"))
                 .filter_map(|e| Some((e.attr("IX")?.parse::<u32>().ok()?, e.attr("RGB")?.to_string())))
                 .collect();
-            let old_fonts: Vec<_> = root
-                .child("FaceNames")
-                .into_iter()
-                .flat_map(|e| e.elements())
-                .filter(|e| e.is_visio("FaceName"))
-                .filter_map(|e| e.attr("NameU"))
-                .collect();
             colors_changed = old_colors != doc.colors;
-            fonts_changed = old_fonts != doc.face_names.values().map(String::as_str).collect::<Vec<_>>();
+            fonts_changed = crate::face_names(root).map_err(|e| error(e.to_string()))? != doc.face_names;
             if let Some(sheet) = root.child("DocumentSheet") {
                 sheets.insert(Scope::Document, sheet);
             }
@@ -57,6 +77,7 @@ impl SourceState {
         }
         let page_listing = listing_index(doc, "Pages", "Page");
         let master_listing = listing_index(doc, "Masters", "Master");
+        let mut removed: BTreeSet<_> = page_listing.keys().copied().map(Scope::Page).filter(|scope| evaluator.sheet(*scope).is_none()).collect();
         for (kind, path, id) in doc.pages.iter().map(|p| (false, &p.part, p.id)).chain(doc.masters.iter().map(|m| (true, &m.part, m.id))) {
             let parent = if kind { Scope::Master(id) } else { Scope::Page(id) };
             let old = if kind { master_listing.get(&id).copied() } else { page_listing.get(&id).copied() };
@@ -66,29 +87,51 @@ impl SourceState {
             if let Some(root) = source(doc, path).filter(|_| doc.parts.get(path).is_some_and(|p| !p.bytes.is_empty())) {
                 let mut pending = Vec::new();
                 let mut seen = BTreeSet::new();
+                let mut bindings = Vec::new();
+                let mut bytes_left = misterdiagram_opc::MAX_XML_PART;
                 if let Some(shapes) = root.child("Shapes") {
                     pending.extend(shapes.children.iter().rev().filter_map(|n| match n {
-                        XmlNode::Element(e) if e.is_visio("Shape") => Some((e, parent)),
+                        XmlNode::Element(e) if e.is_visio("Shape") => Some((e, parent, 0)),
                         _ => None,
                     }));
                 }
-                while let Some((s, owner)) = pending.pop() {
+                while let Some((s, owner, inherited)) = pending.pop() {
+                    bindings.truncate(inherited);
                     let Some(shape) = s.attr("ID").and_then(|n| n.parse().ok()) else { continue };
-                    if !seen.insert(shape) {
+                    if crate::repair::source_tombstone(shape, s).is_some() || !seen.insert(shape) {
                         continue;
                     }
                     let scope = if kind { Scope::MasterShape { master: id, shape } } else { Scope::PageShape { page: id, shape } };
                     sheets.insert(scope, s);
-                    if evaluator.source_parent(scope) != Some(owner) {
+                    let current = evaluator.source_parent(scope);
+                    let deleted = crate::repair::marked_deleted(&s.attributes);
+                    if current != Some(owner) {
                         contexts.insert(scope);
+                        // Grouping changes the parent, but an ordinary ID still identifies
+                        // the same shape within this page or master. Sentinels are local.
+                        if current.is_some() && !deleted {
+                            let namespaces = inherited_namespaces(&bindings, &mut entries_left, &mut bytes_left)?;
+                            reparented.insert(scope, MovedShape { element: s, namespaces });
+                        } else if !kind && current.is_none() && !deleted {
+                            removed.insert(scope);
+                        }
                     }
                     // Hidden descendants cannot shadow later live source sheets.
-                    if s.attr("Del").is_some_and(|v| v == "1" || v == "true") {
+                    if deleted {
                         continue;
                     }
                     if let Some(shapes) = s.child("Shapes") {
+                        // Only these two containers can leave the child's
+                        // ancestor chain when moving within a page or master.
+                        bindings.extend(
+                            s.attributes
+                                .iter()
+                                .chain(&shapes.attributes)
+                                .filter(|(k, _)| k.as_str() == "xmlns" || k.starts_with("xmlns:"))
+                                .map(|(k, v)| (k.as_str(), v.as_str())),
+                        );
                         pending.extend(shapes.children.iter().rev().filter_map(|n| match n {
-                            XmlNode::Element(e) if e.is_visio("Shape") => Some((e, scope)),
+                            XmlNode::Element(e) if e.is_visio("Shape") => Some((e, scope, bindings.len())),
                             _ => None,
                         }));
                     }
@@ -199,7 +242,7 @@ impl SourceState {
             }
         }
         changed.extend(original.into_iter().filter(|(_, values)| !values.is_empty()).map(|(key, _)| key));
-        Ok(Self { changed, contexts })
+        Ok(Self { changed, contexts, reparented, removed })
     }
 }
 
@@ -241,4 +284,22 @@ fn resource_formula(formula: &str, colors: bool, fonts: bool) -> bool {
         }
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::inherited_namespaces;
+
+    #[test]
+    fn moved_siblings_share_the_namespace_entry_and_byte_limits() {
+        let bindings = [("xmlns:q", "urn:types")];
+        let mut entries = 2;
+        let mut bytes = 20;
+        assert_eq!(inherited_namespaces(&bindings, &mut entries, &mut bytes).unwrap(), bindings);
+        assert!(inherited_namespaces(&bindings, &mut entries, &mut bytes).is_err());
+        entries = 1;
+        bytes = 100;
+        assert!(inherited_namespaces(&bindings, &mut entries, &mut bytes).is_ok());
+        assert!(inherited_namespaces(&bindings, &mut entries, &mut bytes).is_err());
+    }
 }

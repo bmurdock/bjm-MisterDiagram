@@ -79,6 +79,16 @@ pub fn write_as_with_hosts(
             page.attributes.insert(name.into(), "0".into());
         }
         let mut pages = source(&d, &path).cloned().unwrap_or_else(|| node("Pages"));
+        // Even the first drawing page loses its contents. Reconcile before
+        // replacing the source listing, which can also contain deleted pages.
+        if let Some(main) = doc.parts.get(&doc.main_part) {
+            let mut omitted: BTreeSet<_> = doc.pages.iter().map(|p| Scope::Page(p.id)).collect();
+            omitted.extend(first_children_by_id(&pages, "Page").into_keys().map(Scope::Page));
+            if doc.pages.first().is_some_and(|p| sheet_only(doc, p)) {
+                omitted.remove(&Scope::Page(page.id));
+            }
+            reconcile_comments(&mut d.parts, &main.relationships, &omitted);
+        }
         let mut entry = pages
             .elements()
             .find(|e| e.is_visio("Page") && e.attr("ID").and_then(|n| n.parse::<u32>().ok()) == Some(page.id))

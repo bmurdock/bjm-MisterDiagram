@@ -1421,13 +1421,28 @@ names without formulas and keep the faces registered in `FaceNames`. The Visio
 witness of 2026-11-09 has four cases: numeric Font values resolved to the default
 face; adding FaceName ID attributes did not change that result; face-name values
 resolved the requested fonts; and a natively authored drawing also stored names.
-A FaceName ID attribute is not read for this resolution, and its existing removal
-by the writer is unchanged. Untouched numeric and named Font cells retain their
-source spelling. Files authored by 0.1.0-beta.5 and earlier keep numeric cells
-until the font is reapplied through text formatting. Public `font_names` tests
-cover authored literals, preservation of other shapes, composition, paragraph
-runs and imported masters. Reference:
-[Font cell](https://learn.microsoft.com/en-us/office/client-developer/visio/font-cell-character-section).
+For round trips within MisterDiagram, the writer preserves explicit `FaceName`
+IDs, indices and table order. Cached numeric references and matching numeric
+constants use the saved table, even when the evaluator reserves the same ID
+for a different face. Calculated formulas such as `FONT("Calibri")` still
+return host IDs. This does not change the observed Visio behavior. Untouched
+numeric and named Font cells retain their source spelling. Files authored by
+0.1.0-beta.5 and earlier keep numeric cells until the font is reapplied
+through text formatting. Public `font_names` tests cover authored literals,
+preservation of other shapes, composition, paragraph runs and imported masters.
+See the [Font cell reference](https://learn.microsoft.com/en-us/office/client-developer/visio/font-cell-character-section).
+
+The public `roundtrip_preservation` tests for #56 also cover retaining shape
+data and extension XML across grouping and ungrouping, including inherited
+namespace bindings and live shapes with the maximum ID. Grouping leaves
+deleted master-child markers with their owner. Ungrouping promotes only
+live members of the dissolved group. Other checks cover
+absent page and master names and the first section's position in schema order.
+Deleting a shape keeps its comments on the original page by removing the
+optional `ShapeID`. Deleting a page removes its comments because
+[`CommentEntry` requires a page](https://learn.microsoft.com/en-us/openspecs/sharepoint_protocols/ms-vsdx/60086b03-a61f-4e25-ac5b-943c02a66d8e).
+Undo restores the original targets. Stencil export removes comments on the
+omitted drawing pages, including the page whose PageSheet metadata survives.
 
 M3.1 provides the typed skeleton, observed style/cell sets and an authored
 connector master with fresh UUIDs. Tests: `skeleton_parts_styles_and_fresh_connector_identity`,

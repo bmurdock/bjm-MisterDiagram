@@ -1,6 +1,7 @@
 //! Shape construction and transforms in internal inches and radians.
 use crate::{Result, Session, edit::*, operation};
 use misterdiagram_model::{Row, Section, Shape, ShapeId, Sheet};
+use misterdiagram_vsdx::shape_deleted;
 use serde_json::{Value, json};
 
 /// https://learn.microsoft.com/en-us/office/vba/api/visio.page.drawrectangle
@@ -240,24 +241,10 @@ pub(crate) fn flip(s: &mut Session, p: &Value) -> Result<Value> {
 }
 /// https://learn.microsoft.com/en-us/office/vba/api/visio.shape.delete
 pub(crate) fn delete(s: &mut Session, p: &Value) -> Result<Value> {
-    let (index, id, _) = shape_scope(s, p)?;
-    fn remove(shapes: &mut Vec<Shape>, id: u32, depth: usize) -> Result<()> {
-        if depth > 128 {
-            return Err(operation("shape nesting limit"));
-        }
-        if let Some(i) = shapes.iter().position(|v| v.id == id) {
-            shapes.remove(i);
-        } else {
-            for shape in shapes {
-                remove(&mut shape.shapes, id, depth + 1)?;
-            }
-        }
-        Ok(())
-    }
+    let (index, id, scope) = shape_scope(s, p)?;
     let page = s.document.pages.get(index).ok_or_else(|| operation("page not found"))?;
     let mut evaluator = misterdiagram_vsdx::evaluate::Evaluator::new(&s.document).map_err(operation)?;
-    let target =
-        evaluator.shape(misterdiagram_vsdx::evaluate::Scope::PageShape { page: page.id, shape: id }).ok_or_else(|| operation("shape missing"))?;
+    let target = evaluator.shape(scope).ok_or_else(|| operation("shape missing"))?;
     let mut pending = vec![target];
     let mut deleted = std::collections::BTreeSet::new();
     while let Some(shape) = pending.pop() {
@@ -265,7 +252,7 @@ pub(crate) fn delete(s: &mut Session, p: &Value) -> Result<Value> {
             return Err(operation("delete shape count limit"));
         }
         deleted.insert(shape.id);
-        pending.extend(&shape.shapes);
+        pending.extend(shape.shapes.iter().filter(|child| !shape_deleted(child)));
     }
     let mut detached = vec![];
     for link in &page.connects {
@@ -289,7 +276,8 @@ pub(crate) fn delete(s: &mut Session, p: &Value) -> Result<Value> {
         for (shape, name, value) in detached {
             set_number(&mut shape_mut(&mut page.shapes, shape)?.sheet, &name, value)?;
         }
-        remove(&mut page.shapes, id, 0)?;
+        let (shapes, position) = crate::arrange::live_position(&mut page.shapes, id)?;
+        shapes.remove(position);
         page.connects.retain(|c| !deleted.contains(&c.from_sheet) && !deleted.contains(&c.to_sheet));
         if selection.page == index {
             selection.shapes.retain(|v| !deleted.contains(&v.0));
@@ -303,34 +291,21 @@ pub(crate) fn delete(s: &mut Session, p: &Value) -> Result<Value> {
 /// https://learn.microsoft.com/en-us/office/vba/api/visio.shape.sendbackward
 pub(crate) fn order(s: &mut Session, p: &Value) -> Result<Value> {
     let (index, id, _) = shape_scope(s, p)?;
-    let direction = name(p, "order")?.to_owned();
-    if !matches!(direction.as_str(), "front" | "back" | "forward" | "backward") {
-        return Err(operation("invalid order"));
-    }
-    fn reorder(shapes: &mut Vec<Shape>, id: u32, order: &str, depth: usize) -> Result<bool> {
-        if depth > 128 {
-            return Err(operation("shape nesting limit"));
-        }
-        if let Some(from) = shapes.iter().position(|v| v.id == id) {
-            let to = match order {
-                "front" => shapes.len() - 1,
-                "back" => 0,
-                "forward" => (from + 1).min(shapes.len() - 1),
-                _ => from.saturating_sub(1),
-            };
+    let direction = name(p, "order")?;
+    s.edit_document(|doc, _| {
+        let (shapes, from) = crate::arrange::live_position(&mut page_mut(doc, index)?.shapes, id)?;
+        let mut live = (0..shapes.len()).filter(|&i| !shape_deleted(&shapes[i]));
+        let destination = match direction {
+            "front" => live.next_back(),
+            "back" => live.next(),
+            "forward" => live.find(|&i| i > from),
+            "backward" => live.rfind(|&i| i < from),
+            _ => return Err(operation("invalid order")),
+        };
+        if let Some(to) = destination {
             let shape = shapes.remove(from);
             shapes.insert(to, shape);
-            return Ok(true);
         }
-        for shape in shapes {
-            if reorder(&mut shape.shapes, id, order, depth + 1)? {
-                return Ok(true);
-            }
-        }
-        Ok(false)
-    }
-    s.edit_document(|doc, _| {
-        reorder(&mut page_mut(doc, index)?.shapes, id, &direction, 0)?;
         Ok(json!({}))
     })
 }

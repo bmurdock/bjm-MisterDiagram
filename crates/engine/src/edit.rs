@@ -45,6 +45,9 @@ pub(crate) fn shape_mut(shapes: &mut [Shape], id: u32) -> Result<&mut Shape> {
             return None;
         }
         for shape in shapes {
+            if misterdiagram_vsdx::shape_deleted(shape) {
+                continue;
+            }
             if shape.id == id {
                 return Some(shape);
             }

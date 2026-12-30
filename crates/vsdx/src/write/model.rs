@@ -7,7 +7,7 @@ use crate::evaluate::{Evaluator, Scope, cell_name};
 use misterdiagram_sheet::{Expr, Value};
 pub(super) struct Writer<'a> {
     pub evaluator: Evaluator<'a>,
-    pub source_state: super::source::SourceState,
+    pub source_state: super::source::SourceState<'a>,
     pub warnings: Vec<String>,
     pub warning_count: usize,
 }
@@ -21,6 +21,11 @@ pub(super) fn set(e: &mut XmlElement, key: &str, value: Option<String>) {
         e.attributes.remove(key);
     }
 }
+/// Sheet children precede the additional children of ShapeSheet_Type.
+/// https://learn.microsoft.com/en-us/office/client-developer/visio/sheet_type-complextypevisio-xml
+/// https://learn.microsoft.com/en-us/office/client-developer/visio/shapesheet_type-complextypevisio-xml
+const SHAPE_ORDER: &[&str] = &["Cell", "Trigger", "Section", "Shapes", "Text", "Data1", "Data2", "Data3", "ForeignData"];
+
 pub(super) fn replace(e: &mut XmlElement, name: &str, items: Vec<XmlElement>) {
     let mut items = Some(items);
     let mut output = Vec::new();
@@ -33,8 +38,21 @@ pub(super) fn replace(e: &mut XmlElement, name: &str, items: Vec<XmlElement>) {
             output.push(c);
         }
     }
-    if let Some(v) = items {
-        output.extend(v.into_iter().map(XmlNode::Element));
+    if let Some(v) = items
+        && !v.is_empty()
+    {
+        // Only newly introduced children lack a source position. Leave existing
+        // elements and extension nodes in their original relative order.
+        let mut at = output.len();
+        if e.is_visio("Shape")
+            && let Some(index) = SHAPE_ORDER.iter().position(|&n| n == name)
+        {
+            let later = &SHAPE_ORDER[index + 1..];
+            if let Some(pos) = output.iter().position(|c| matches!(c, XmlNode::Element(child) if later.iter().any(|n| child.is_visio(n)))) {
+                at = pos;
+            }
+        }
+        output.splice(at..at, v.into_iter().map(XmlNode::Element));
     }
     e.children = output;
 }
@@ -109,23 +127,26 @@ impl<'a> SectionIndex<'a> {
 /// share `u32::MAX`, so their MasterShape is part of their source identity.
 struct ShapeIndex<'a> {
     ordinary: BTreeMap<u32, &'a XmlElement>,
-    sentinels: BTreeMap<Option<u32>, &'a XmlElement>,
+    sentinels: BTreeMap<u32, &'a XmlElement>,
 }
 impl<'a> ShapeIndex<'a> {
     fn new(old: Option<&'a XmlElement>) -> Self {
         let mut result = Self { ordinary: BTreeMap::new(), sentinels: BTreeMap::new() };
         for child in old.into_iter().flat_map(XmlElement::elements).filter(|e| e.is_visio("Shape")) {
             let Some(id) = child.attr("ID").and_then(|s| s.parse().ok()) else { continue };
-            if id == u32::MAX {
-                result.sentinels.entry(child.attr("MasterShape").and_then(|v| v.parse().ok())).or_insert(child);
+            if let Some(master) = crate::repair::source_tombstone(id, child) {
+                result.sentinels.entry(master).or_insert(child);
             } else {
                 result.ordinary.entry(id).or_insert(child);
             }
         }
         result
     }
-    fn shape(&self, id: u32, master_shape: Option<u32>) -> Option<&'a XmlElement> {
-        if id == u32::MAX { self.sentinels.get(&master_shape).copied() } else { self.ordinary.get(&id).copied() }
+    fn shape(&self, shape: &Shape) -> Option<&'a XmlElement> {
+        match crate::repair::tombstone(shape) {
+            Some(master) => self.sentinels.get(&master).copied(),
+            None => self.ordinary.get(&shape.id).copied(),
+        }
     }
 }
 
@@ -343,9 +364,16 @@ impl Writer<'_> {
                 Scope::Master(m) => Scope::MasterShape { master: m, shape: s.id },
                 _ => return Err(error("invalid shape parent")),
             };
-            let old = index.shape(s.id, s.master_shape);
+            let moved = if active && !crate::repair::deleted(s) { self.source_state.reparented.remove(&scope) } else { None };
+            let old = moved.as_ref().map(|m| m.element).or_else(|| index.shape(s));
             let instance_sheet = self.instance_sheet(&s.sheet, scope, old.is_none())?;
             let mut e = self.sheet(&instance_sheet, scope, "Shape", old)?;
+            if let Some(moved) = moved
+                && !moved.namespaces.is_empty()
+            {
+                // Bulk construction keeps the last declaration for each prefix.
+                e.attributes = moved.namespaces.into_iter().map(|(k, v)| (k.to_owned(), v.to_owned())).chain(e.attributes).collect();
+            }
             set(&mut e, "ID", Some(s.id.to_string()));
             set(&mut e, "Type", s.shape_type.clone());
             for (k, v) in [
