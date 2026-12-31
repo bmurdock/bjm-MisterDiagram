@@ -1,0 +1,209 @@
+case,region,scope,measured_s,probe_wall_s,share,ceiling_x,metrics
+rectangles-25,evaluator for property type,published,0.0,0.741301084,0.0,1.0,DataTypeIndexWall
+rectangles-25,property address and type on same document,self shape.data.set,0.0,0.741301084,0.0,1.0,AddressIndexWall DataTypeIndexWall
+rectangles-25,source shape parse,published,0.001683118,0.741301084,0.00227049,1.002276,ShapeParseNs
+rectangles-25,all source comparison,published,0.02323975,0.741301084,0.03134995,1.032365,SourceWall
+rectangles-25,index incl inheritance,published,0.443450129,0.741301084,0.59820515,2.488832,IndexWall
+rectangles-25,inheritance construction,published,0.419861918,0.741301084,0.56638514,2.306194,InheritanceNs
+rectangles-25,observed graph bookkeeping,published,0.01220814,0.741301084,0.01646853,1.016744,EdgeNs ClosureNs
+rectangles-25,formula parsing,published,0.002519219,0.741301084,0.00339837,1.00341,ParseNs
+rectangles-25,negative writer dependency decisions incl evaluation,published,0.061653386,0.741301084,0.08316916,1.090714,LocalKeptWall InheritedKeptWall
+rectangles-25,shape sibling lookup,published,0.000102496,0.741301084,0.00013827,1.000138,ShapeLookupNs
+rectangles-25,evaluation and graph,published,0.076148794,0.741301084,0.10272317,1.114483,EvaluateNs FormulaNs ParseNs EdgeNs ClosureNs
+rectangles-25,index plus evaluation and graph,published,0.519593042,0.741301084,0.70092039,3.343591,IndexNs InheritanceNs EvaluateNs FormulaNs ParseNs EdgeNs ClosureNs
+rectangles-25,palette,published,5.0832e-05,0.741301084,6.857e-05,1.000069,PaletteNs
+rectangles-25,copy on write,published,0.003394667,0.741301084,0.00457934,1.0046,CowNs ShapeVectorNs
+rectangles-25,shared shape vector detach,published,0.000558251,0.741301084,0.00075307,1.000754,ShapeVectorNs
+rectangles-25,old page canonical check,published,0.004881707,0.741301084,0.00658532,1.006629,PriorTreeWall
+rectangles-25,instance processing,published,0.000971568,0.741301084,0.00131063,1.001312,InstanceWall
+rectangles-25,XML assembly residual,published,0.053083651,0.741301084,0.07160876,1.077132,BuildXmlNs
+rectangles-25,XML serialization incl preflight,published,0.011571836,0.741301084,0.01561017,1.015858,SerializeWall
+rectangles-25,admission and validation subset,published,0.005024929,0.741301084,0.00677853,1.006825,ValidateNs PreflightNs ImportChargeNs
+rectangles-25,full import,published,0.022654291,0.741301084,0.03056018,1.031524,ImportWall
+rectangles-25,package bytes and reread subset,published,0.029924629,0.741301084,0.04036771,1.042066,PackageNs CompareNs SerializeNs PreflightNs PreserveNs ImportXmlNs ImportChargeNs
+rectangles-25,write and reimport,published,0.338845289,0.741301084,0.45709536,1.841944,WriteWall ImportWall
+rectangles-25,publication glue and route,published,0.336599708,0.741301084,0.45406612,1.831724,GlueWall RouteWall
+rectangles-25,placement residual and obstacle lookups,published,0.009824638,0.741301084,0.01325324,1.013431,PlacementNs ObstaclesNs
+rectangles-25,retention census,published,0.00213729,0.741301084,0.00288316,1.002891,AccountNs
+rectangles-50,evaluator for property type,published,0.0,2.115000375,0.0,1.0,DataTypeIndexWall
+rectangles-50,property address and type on same document,self shape.data.set,0.0,2.115000375,0.0,1.0,AddressIndexWall DataTypeIndexWall
+rectangles-50,source shape parse,published,0.006403157,2.115000375,0.0030275,1.003037,ShapeParseNs
+rectangles-50,all source comparison,published,0.061659339,2.115000375,0.02915335,1.030029,SourceWall
+rectangles-50,index incl inheritance,published,1.369006427,2.115000375,0.64728425,2.835144,IndexWall
+rectangles-50,inheritance construction,published,1.308678577,2.115000375,0.61876045,2.623023,InheritanceNs
+rectangles-50,observed graph bookkeeping,published,0.032533149,2.115000375,0.0153821,1.015622,EdgeNs ClosureNs
+rectangles-50,formula parsing,published,0.006732288,2.115000375,0.00318311,1.003193,ParseNs
+rectangles-50,negative writer dependency decisions incl evaluation,published,0.159315998,2.115000375,0.0753267,1.081463,LocalKeptWall InheritedKeptWall
+rectangles-50,shape sibling lookup,published,0.000606632,2.115000375,0.00028682,1.000287,ShapeLookupNs
+rectangles-50,evaluation and graph,published,0.200977907,2.115000375,0.095025,1.105003,EvaluateNs FormulaNs ParseNs EdgeNs ClosureNs
+rectangles-50,index plus evaluation and graph,published,1.56997296,2.115000375,0.74230387,3.880539,IndexNs InheritanceNs EvaluateNs FormulaNs ParseNs EdgeNs ClosureNs
+rectangles-50,palette,published,0.000142749,2.115000375,6.749e-05,1.000067,PaletteNs
+rectangles-50,copy on write,published,0.007824664,2.115000375,0.0036996,1.003713,CowNs ShapeVectorNs
+rectangles-50,shared shape vector detach,published,0.002227914,2.115000375,0.00105339,1.001054,ShapeVectorNs
+rectangles-50,old page canonical check,published,0.018161,2.115000375,0.00858676,1.008661,PriorTreeWall
+rectangles-50,instance processing,published,0.003492005,2.115000375,0.00165107,1.001654,InstanceWall
+rectangles-50,XML assembly residual,published,0.128739701,2.115000375,0.06086982,1.064815,BuildXmlNs
+rectangles-50,XML serialization incl preflight,published,0.039758543,2.115000375,0.01879836,1.019159,SerializeWall
+rectangles-50,admission and validation subset,published,0.014639821,2.115000375,0.0069219,1.00697,ValidateNs PreflightNs ImportChargeNs
+rectangles-50,full import,published,0.070977624,2.115000375,0.03355915,1.034724,ImportWall
+rectangles-50,package bytes and reread subset,published,0.098693617,2.115000375,0.04666364,1.048948,PackageNs CompareNs SerializeNs PreflightNs PreserveNs ImportXmlNs ImportChargeNs
+rectangles-50,write and reimport,published,0.964398625,2.115000375,0.45598036,1.838169,WriteWall ImportWall
+rectangles-50,publication glue and route,published,1.047916912,2.115000375,0.4954689,1.982038,GlueWall RouteWall
+rectangles-50,placement residual and obstacle lookups,published,0.039095331,2.115000375,0.01848479,1.018833,PlacementNs ObstaclesNs
+rectangles-50,retention census,published,0.006592628,2.115000375,0.00311708,1.003127,AccountNs
+rectangles-100,evaluator for property type,published,0.0,7.08611025,0.0,1.0,DataTypeIndexWall
+rectangles-100,property address and type on same document,self shape.data.set,0.0,7.08611025,0.0,1.0,AddressIndexWall DataTypeIndexWall
+rectangles-100,source shape parse,published,0.02403419,7.08611025,0.00339173,1.003403,ShapeParseNs
+rectangles-100,all source comparison,published,0.180843501,7.08611025,0.02552084,1.026189,SourceWall
+rectangles-100,index incl inheritance,published,4.800274996,7.08611025,0.67742031,3.100009,IndexWall
+rectangles-100,inheritance construction,published,4.621790654,7.08611025,0.65223239,2.875483,InheritanceNs
+rectangles-100,observed graph bookkeeping,published,0.100757302,7.08611025,0.01421899,1.014424,EdgeNs ClosureNs
+rectangles-100,formula parsing,published,0.024556125,7.08611025,0.00346539,1.003477,ParseNs
+rectangles-100,negative writer dependency decisions incl evaluation,published,0.463802769,7.08611025,0.06545238,1.070036,LocalKeptWall InheritedKeptWall
+rectangles-100,shape sibling lookup,published,0.004476926,7.08611025,0.00063179,1.000632,ShapeLookupNs
+rectangles-100,evaluation and graph,published,0.6131525,7.08611025,0.08652878,1.094725,EvaluateNs FormulaNs ParseNs EdgeNs ClosureNs
+rectangles-100,index plus evaluation and graph,published,5.413404375,7.08611025,0.76394583,4.236316,IndexNs InheritanceNs EvaluateNs FormulaNs ParseNs EdgeNs ClosureNs
+rectangles-100,palette,published,0.000540542,7.08611025,7.628e-05,1.000076,PaletteNs
+rectangles-100,copy on write,published,0.021177878,7.08611025,0.00298865,1.002998,CowNs ShapeVectorNs
+rectangles-100,shared shape vector detach,published,0.009268372,7.08611025,0.00130796,1.00131,ShapeVectorNs
+rectangles-100,old page canonical check,published,0.073975883,7.08611025,0.01043956,1.01055,PriorTreeWall
+rectangles-100,instance processing,published,0.01367902,7.08611025,0.0019304,1.001934,InstanceWall
+rectangles-100,XML assembly residual,published,0.365287344,7.08611025,0.05154977,1.054352,BuildXmlNs
+rectangles-100,XML serialization incl preflight,published,0.154482724,7.08611025,0.02180078,1.022287,SerializeWall
+rectangles-100,admission and validation subset,published,0.049219055,7.08611025,0.00694585,1.006994,ValidateNs PreflightNs ImportChargeNs
+rectangles-100,full import,published,0.255521667,7.08611025,0.03605951,1.037408,ImportWall
+rectangles-100,package bytes and reread subset,published,0.370727133,7.08611025,0.05231744,1.055206,PackageNs CompareNs SerializeNs PreflightNs PreserveNs ImportXmlNs ImportChargeNs
+rectangles-100,write and reimport,published,3.180144956,7.08611025,0.4487857,1.814176,WriteWall ImportWall
+rectangles-100,publication glue and route,published,3.70114733,7.08611025,0.52231015,2.093409,GlueWall RouteWall
+rectangles-100,placement residual and obstacle lookups,published,0.161580627,7.08611025,0.02280244,1.023335,PlacementNs ObstaclesNs
+rectangles-100,retention census,published,0.017144109,7.08611025,0.0024194,1.002425,AccountNs
+data-40,evaluator for property type,published,0.336359251,4.68802175,0.07174865,1.077294,DataTypeIndexWall
+data-40,property address and type on same document,self shape.data.set,0.672707832,4.68802175,0.14349503,1.167536,AddressIndexWall DataTypeIndexWall
+data-40,source shape parse,published,0.016548572,4.68802175,0.00352997,1.003542,ShapeParseNs
+data-40,all source comparison,published,0.16364921,4.68802175,0.03490795,1.036171,SourceWall
+data-40,index incl inheritance,published,3.03795403,4.68802175,0.64802473,2.841109,IndexWall
+data-40,inheritance construction,published,2.871449034,4.68802175,0.61250762,2.580696,InheritanceNs
+data-40,observed graph bookkeeping,published,0.065570372,4.68802175,0.01398679,1.014185,EdgeNs ClosureNs
+data-40,formula parsing,published,0.012508087,4.68802175,0.00266809,1.002675,ParseNs
+data-40,negative writer dependency decisions incl evaluation,published,0.353142712,4.68802175,0.07532873,1.081465,LocalKeptWall InheritedKeptWall
+data-40,shape sibling lookup,published,0.001106991,4.68802175,0.00023613,1.000236,ShapeLookupNs
+data-40,evaluation and graph,published,0.382715984,4.68802175,0.08163699,1.088894,EvaluateNs FormulaNs ParseNs EdgeNs ClosureNs
+data-40,index plus evaluation and graph,published,3.420641658,4.68802175,0.72965567,3.698986,IndexNs InheritanceNs EvaluateNs FormulaNs ParseNs EdgeNs ClosureNs
+data-40,palette,published,0.000456623,4.68802175,9.74e-05,1.000097,PaletteNs
+data-40,copy on write,published,0.023234327,4.68802175,0.0049561,1.004981,CowNs ShapeVectorNs
+data-40,shared shape vector detach,published,0.007426125,4.68802175,0.00158406,1.001587,ShapeVectorNs
+data-40,old page canonical check,published,0.049916999,4.68802175,0.01064777,1.010762,PriorTreeWall
+data-40,instance processing,published,0.009563755,4.68802175,0.00204004,1.002044,InstanceWall
+data-40,XML assembly residual,published,0.333625979,4.68802175,0.07116562,1.076618,BuildXmlNs
+data-40,XML serialization incl preflight,published,0.106893787,4.68802175,0.02280147,1.023334,SerializeWall
+data-40,admission and validation subset,published,0.036591756,4.68802175,0.00780537,1.007867,ValidateNs PreflightNs ImportChargeNs
+data-40,full import,published,0.185203744,4.68802175,0.03950573,1.041131,ImportWall
+data-40,package bytes and reread subset,published,0.265092184,4.68802175,0.05654671,1.059936,PackageNs CompareNs SerializeNs PreflightNs PreserveNs ImportXmlNs ImportChargeNs
+data-40,write and reimport,published,2.269702085,4.68802175,0.48414922,1.938545,WriteWall ImportWall
+data-40,publication glue and route,published,0.806584161,4.68802175,0.17205214,1.207806,GlueWall RouteWall
+data-40,placement residual and obstacle lookups,published,0.025175473,4.68802175,0.00537017,1.005399,PlacementNs ObstaclesNs
+data-40,retention census,published,0.021465093,4.68802175,0.00457871,1.0046,AccountNs
+shapes-377,evaluator for property type,published,45.298221498,830.158017418,0.05456578,1.057715,DataTypeIndexWall
+shapes-377,property address and type on same document,self shape.data.set,90.560037394,830.158017418,0.10908771,1.122445,AddressIndexWall DataTypeIndexWall
+shapes-377,source shape parse,published,4.604507825,830.158017418,0.00554654,1.005577,ShapeParseNs
+shapes-377,all source comparison,published,28.498493772,830.158017418,0.034329,1.035549,SourceWall
+shapes-377,index incl inheritance,published,561.536766593,830.158017418,0.67642154,3.090441,IndexWall
+shapes-377,inheritance construction,published,531.069703419,830.158017418,0.63972122,2.775628,InheritanceNs
+shapes-377,observed graph bookkeeping,published,8.363344153,830.158017418,0.0100744,1.010177,EdgeNs ClosureNs
+shapes-377,formula parsing,published,2.081995262,830.158017418,0.00250795,1.002514,ParseNs
+shapes-377,negative writer dependency decisions incl evaluation,published,39.306350431,830.158017418,0.04734803,1.049701,LocalKeptWall InheritedKeptWall
+shapes-377,shape sibling lookup,published,1.794147791,830.158017418,0.00216121,1.002166,ShapeLookupNs
+shapes-377,evaluation and graph,published,43.015973588,830.158017418,0.05181661,1.054648,EvaluateNs FormulaNs ParseNs EdgeNs ClosureNs
+shapes-377,index plus evaluation and graph,published,604.551751864,830.158017418,0.72823696,3.679676,IndexNs InheritanceNs EvaluateNs FormulaNs ParseNs EdgeNs ClosureNs
+shapes-377,palette,published,0.196153512,830.158017418,0.00023628,1.000236,PaletteNs
+shapes-377,copy on write,published,2.927590648,830.158017418,0.00352655,1.003539,CowNs ShapeVectorNs
+shapes-377,shared shape vector detach,published,2.415208,830.158017418,0.00290934,1.002918,ShapeVectorNs
+shapes-377,old page canonical check,published,15.848101388,830.158017418,0.01909046,1.019462,PriorTreeWall
+shapes-377,instance processing,published,2.571616416,830.158017418,0.00309774,1.003107,InstanceWall
+shapes-377,XML assembly residual,published,47.930248366,830.158017418,0.0577363,1.061274,BuildXmlNs
+shapes-377,XML serialization incl preflight,published,31.924654884,830.158017418,0.03845612,1.039994,SerializeWall
+shapes-377,admission and validation subset,published,8.656387762,830.158017418,0.0104274,1.010537,ValidateNs PreflightNs ImportChargeNs
+shapes-377,full import,published,47.576451531,830.158017418,0.05731012,1.060794,ImportWall
+shapes-377,package bytes and reread subset,published,74.943553824,830.158017418,0.09027625,1.099235,PackageNs CompareNs SerializeNs PreflightNs PreserveNs ImportXmlNs ImportChargeNs
+shapes-377,write and reimport,published,403.598406405,830.158017418,0.48617058,1.946171,WriteWall ImportWall
+shapes-377,publication glue and route,published,118.046121438,830.158017418,0.14219717,1.165769,GlueWall RouteWall
+shapes-377,placement residual and obstacle lookups,published,4.841429798,830.158017418,0.00583194,1.005866,PlacementNs ObstaclesNs
+shapes-377,retention census,published,0.89145979,830.158017418,0.00107384,1.001075,AccountNs
+ports-1900,evaluator for property type,published,16.663563033,520.545619792,0.03201172,1.03307,DataTypeIndexWall
+ports-1900,property address and type on same document,self shape.data.set,33.303752752,520.545619792,0.06397855,1.068352,AddressIndexWall DataTypeIndexWall
+ports-1900,source shape parse,published,1.862254546,520.545619792,0.0035775,1.00359,ShapeParseNs
+ports-1900,all source comparison,published,12.365480461,520.545619792,0.02375484,1.024333,SourceWall
+ports-1900,index incl inheritance,published,301.662256458,520.545619792,0.57951166,2.378187,IndexWall
+ports-1900,inheritance construction,published,277.493609424,520.545619792,0.53308221,2.141705,InheritanceNs
+ports-1900,observed graph bookkeeping,published,11.34127887,520.545619792,0.02178729,1.022273,EdgeNs ClosureNs
+ports-1900,formula parsing,published,1.633816592,520.545619792,0.00313866,1.003149,ParseNs
+ports-1900,negative writer dependency decisions incl evaluation,published,55.388871923,520.545619792,0.10640541,1.119076,LocalKeptWall InheritedKeptWall
+ports-1900,shape sibling lookup,published,0.325101649,520.545619792,0.00062454,1.000625,ShapeLookupNs
+ports-1900,evaluation and graph,published,67.897973326,520.545619792,0.13043616,1.150002,EvaluateNs FormulaNs ParseNs EdgeNs ClosureNs
+ports-1900,index plus evaluation and graph,published,369.559109384,520.545619792,0.70994567,3.44763,IndexNs InheritanceNs EvaluateNs FormulaNs ParseNs EdgeNs ClosureNs
+ports-1900,palette,published,0.057972053,520.545619792,0.00011137,1.000111,PaletteNs
+ports-1900,copy on write,published,1.640521232,520.545619792,0.00315154,1.003162,CowNs ShapeVectorNs
+ports-1900,shared shape vector detach,published,1.286692711,520.545619792,0.00247182,1.002478,ShapeVectorNs
+ports-1900,old page canonical check,published,5.951792966,520.545619792,0.01143376,1.011566,PriorTreeWall
+ports-1900,instance processing,published,44.554419296,520.545619792,0.08559177,1.093603,InstanceWall
+ports-1900,XML assembly residual,published,20.921743452,520.545619792,0.04019195,1.041875,BuildXmlNs
+ports-1900,XML serialization incl preflight,published,11.92459316,520.545619792,0.02290787,1.023445,SerializeWall
+ports-1900,admission and validation subset,published,3.510531189,520.545619792,0.00674395,1.00679,ValidateNs PreflightNs ImportChargeNs
+ports-1900,full import,published,18.417604309,520.545619792,0.03538135,1.036679,ImportWall
+ports-1900,package bytes and reread subset,published,28.245603301,520.545619792,0.05426153,1.057375,PackageNs CompareNs SerializeNs PreflightNs PreserveNs ImportXmlNs ImportChargeNs
+ports-1900,write and reimport,published,187.81558992,520.545619792,0.36080525,1.564468,WriteWall ImportWall
+ports-1900,publication glue and route,published,174.528756437,520.545619792,0.33528042,1.504394,GlueWall RouteWall
+ports-1900,placement residual and obstacle lookups,published,3.326804963,520.545619792,0.006391,1.006432,PlacementNs ObstaclesNs
+ports-1900,retention census,published,0.532802881,520.545619792,0.00102355,1.001025,AccountNs
+large-edit,evaluator for property type,published,0.0,19.151069084,0.0,1.0,DataTypeIndexWall
+large-edit,property address and type on same document,self shape.data.set,0.0,19.151069084,0.0,1.0,AddressIndexWall DataTypeIndexWall
+large-edit,source shape parse,published,0.058813297,19.151069084,0.00307102,1.00308,ShapeParseNs
+large-edit,all source comparison,published,0.353134208,19.151069084,0.0184394,1.018786,SourceWall
+large-edit,index incl inheritance,published,14.745276916,19.151069084,0.76994537,4.346794,IndexWall
+large-edit,inheritance construction,published,13.962233201,19.151069084,0.72905764,3.690822,InheritanceNs
+large-edit,observed graph bookkeeping,published,0.121982733,19.151069084,0.0063695,1.00641,EdgeNs ClosureNs
+large-edit,formula parsing,published,0.029607127,19.151069084,0.00154598,1.001548,ParseNs
+large-edit,negative writer dependency decisions incl evaluation,published,0.480182873,19.151069084,0.02507342,1.025718,LocalKeptWall InheritedKeptWall
+large-edit,shape sibling lookup,published,0.032802516,19.151069084,0.00171283,1.001716,ShapeLookupNs
+large-edit,evaluation and graph,published,0.712813095,19.151069084,0.03722054,1.038659,EvaluateNs FormulaNs ParseNs EdgeNs ClosureNs
+large-edit,index plus evaluation and graph,published,15.458069932,19.151069084,0.80716486,5.185777,IndexNs InheritanceNs EvaluateNs FormulaNs ParseNs EdgeNs ClosureNs
+large-edit,palette,published,0.004475002,19.151069084,0.00023367,1.000234,PaletteNs
+large-edit,copy on write,published,0.044691167,19.151069084,0.00233361,1.002339,CowNs ShapeVectorNs
+large-edit,shared shape vector detach,published,0.041253249,19.151069084,0.0021541,1.002159,ShapeVectorNs
+large-edit,old page canonical check,published,0.198694335,19.151069084,0.0103751,1.010484,PriorTreeWall
+large-edit,instance processing,published,0.047561529,19.151069084,0.00248349,1.00249,InstanceWall
+large-edit,XML assembly residual,published,0.583807014,19.151069084,0.0304843,1.031443,BuildXmlNs
+large-edit,XML serialization incl preflight,published,0.399474539,19.151069084,0.02085912,1.021303,SerializeWall
+large-edit,admission and validation subset,published,0.108239077,19.151069084,0.00565186,1.005684,ValidateNs PreflightNs ImportChargeNs
+large-edit,full import,published,0.603410501,19.151069084,0.03150793,1.032533,ImportWall
+large-edit,package bytes and reread subset,published,0.935010078,19.151069084,0.04882287,1.051329,PackageNs CompareNs SerializeNs PreflightNs PreserveNs ImportXmlNs ImportChargeNs
+large-edit,write and reimport,published,5.038306293,19.151069084,0.26308225,1.357004,WriteWall ImportWall
+large-edit,publication glue and route,published,7.235271709,19.151069084,0.37779989,1.6072,GlueWall RouteWall
+large-edit,placement residual and obstacle lookups,published,0.205781299,19.151069084,0.01074516,1.010862,PlacementNs ObstaclesNs
+large-edit,retention census,published,0.003763503,19.151069084,0.00019652,1.000197,AccountNs
+san-large,evaluator for property type,published,34.867818208,1732.637266708,0.02012413,1.020537,DataTypeIndexWall
+san-large,property address and type on same document,self shape.data.set,69.648916,1732.637266708,0.04019821,1.041882,AddressIndexWall DataTypeIndexWall
+san-large,source shape parse,published,3.663437872,1732.637266708,0.00211437,1.002119,ShapeParseNs
+san-large,all source comparison,published,20.479426469,1732.637266708,0.0118198,1.011961,SourceWall
+san-large,index incl inheritance,published,530.101452631,1732.637266708,0.30595062,1.44082,IndexWall
+san-large,inheritance construction,published,487.800415624,1732.637266708,0.28153638,1.391859,InheritanceNs
+san-large,observed graph bookkeeping,published,136.018456124,1732.637266708,0.07850371,1.085192,EdgeNs ClosureNs
+san-large,formula parsing,published,11.647629202,1732.637266708,0.00672249,1.006768,ParseNs
+san-large,negative writer dependency decisions incl evaluation,published,547.662604573,1732.637266708,0.31608613,1.462172,LocalKeptWall InheritedKeptWall
+san-large,shape sibling lookup,published,3.403996853,1732.637266708,0.00196463,1.001969,ShapeLookupNs
+san-large,evaluation and graph,published,641.610326124,1732.637266708,0.37030851,1.588079,EvaluateNs FormulaNs ParseNs EdgeNs ClosureNs
+san-large,index plus evaluation and graph,published,1171.709512427,1732.637266708,0.67625783,3.088878,IndexNs InheritanceNs EvaluateNs FormulaNs ParseNs EdgeNs ClosureNs
+san-large,palette,published,0.18342849,1732.637266708,0.00010587,1.000106,PaletteNs
+san-large,copy on write,published,3.153898153,1732.637266708,0.00182029,1.001824,CowNs ShapeVectorNs
+san-large,shared shape vector detach,published,2.302085804,1732.637266708,0.00132866,1.00133,ShapeVectorNs
+san-large,old page canonical check,published,9.165991606,1732.637266708,0.0052902,1.005318,PriorTreeWall
+san-large,instance processing,published,527.139898091,1732.637266708,0.30424135,1.43728,InstanceWall
+san-large,XML assembly residual,published,41.268468098,1732.637266708,0.0238183,1.024399,BuildXmlNs
+san-large,XML serialization incl preflight,published,18.702238062,1732.637266708,0.01079409,1.010912,SerializeWall
+san-large,admission and validation subset,published,6.682091673,1732.637266708,0.0038566,1.003872,ValidateNs PreflightNs ImportChargeNs
+san-large,full import,published,30.621992699,1732.637266708,0.01767363,1.017992,ImportWall
+san-large,package bytes and reread subset,published,46.156480104,1732.637266708,0.02663944,1.027369,PackageNs CompareNs SerializeNs PreflightNs PreserveNs ImportXmlNs ImportChargeNs
+san-large,write and reimport,published,807.204899952,1732.637266708,0.46588222,1.872246,WriteWall ImportWall
+san-large,publication glue and route,published,573.583724891,1732.637266708,0.33104663,1.494873,GlueWall RouteWall
+san-large,placement residual and obstacle lookups,published,12.839103279,1732.637266708,0.00741015,1.007465,PlacementNs ObstaclesNs
+san-large,retention census,published,8.749921275,1732.637266708,0.00505006,1.005076,AccountNs

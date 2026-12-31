@@ -991,6 +991,10 @@ rollback and 32 undo snapshots. Final measured peak RSS is 611,844,096 bytes
 shapes-377 keeps its per-invocation growth because every invocation reopens,
 evaluates and writes the whole growing file. #39 stays open.
 
+[Experiment 1](issue-39-publication.md) profiles a later upstream revision and
+compares strict publication work with typed changes. It leaves the acceptance
+measurements and targets above in place.
+
 ### M5.21 conservative routing scope
 
 Strict publication records a weak identity for its validated predecessor. Proven

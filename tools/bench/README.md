@@ -3,6 +3,10 @@
 These contributor-original workloads measure issue #39. They are not CI timing
 oracles. They contain no customer names, site names or vendor artwork.
 
+[Experiment 1](publication/README.md) measures work and state changes at strict
+publication boundaries. See its [report](../../docs/issue-39-publication.md) for
+the pinned reference, timings and limitations.
+
 Brief 28 adds `python3 tools/bench/large.py OUTPUT`:
 
 - `san-large`: two invented fabrics, 312 top-level shapes and 68 group children

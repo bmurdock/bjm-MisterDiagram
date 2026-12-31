@@ -1,0 +1,709 @@
+{
+  "matching_small_work_traces": {
+    "data-40": 7,
+    "rectangles-100": 7,
+    "rectangles-25": 7,
+    "rectangles-50": 7
+  },
+  "reference_repeats": {
+    "data-40": [
+      14,
+      14
+    ],
+    "rectangles-100": [
+      14,
+      14
+    ],
+    "rectangles-25": [
+      14,
+      14
+    ],
+    "rectangles-50": [
+      14,
+      14
+    ]
+  },
+  "rollback_pairs": 2,
+  "witness": [
+    {
+      "bytes": [
+        10982,
+        10979
+      ],
+      "compressed_deltas": {
+        "docProps/core.xml": -1,
+        "visio/masters/masters.xml": -2
+      },
+      "name": "before-rollback.vsdx",
+      "parts": 14
+    },
+    {
+      "bytes": [
+        10982,
+        10979
+      ],
+      "compressed_deltas": {
+        "docProps/core.xml": -1,
+        "visio/masters/masters.xml": -2
+      },
+      "name": "after-rollback.vsdx",
+      "parts": 14
+    },
+    {
+      "bytes": [
+        11060,
+        11057
+      ],
+      "compressed_deltas": {
+        "docProps/core.xml": -1,
+        "visio/masters/masters.xml": -2
+      },
+      "name": "dependencies.vsdx",
+      "parts": 14
+    },
+    {
+      "bytes": [
+        11500,
+        11499
+      ],
+      "compressed_deltas": {
+        "docProps/core.xml": -1
+      },
+      "name": "initial.vsdx",
+      "parts": 15
+    },
+    {
+      "bytes": [
+        11508,
+        11507
+      ],
+      "compressed_deltas": {
+        "docProps/core.xml": -1
+      },
+      "name": "away.vsdx",
+      "parts": 15
+    },
+    {
+      "bytes": [
+        11504,
+        11503
+      ],
+      "compressed_deltas": {
+        "docProps/core.xml": -1
+      },
+      "name": "back.vsdx",
+      "parts": 15
+    },
+    {
+      "bytes": [
+        11762,
+        11764
+      ],
+      "compressed_deltas": {
+        "docProps/core.xml": -1,
+        "visio/masters/masters.xml": 3
+      },
+      "name": "instances.vsdx",
+      "parts": 16
+    },
+    {
+      "bytes": [
+        11217,
+        11216
+      ],
+      "compressed_deltas": {
+        "visio/masters/masters.xml": -1
+      },
+      "name": "warning.vsdx",
+      "parts": 14
+    }
+  ],
+  "workloads": [
+    {
+      "case": "rectangles-25",
+      "cli": [],
+      "parts": [
+        14
+      ],
+      "run": "probe-1"
+    },
+    {
+      "case": "rectangles-25",
+      "cli": [],
+      "parts": [
+        14
+      ],
+      "run": "probe-2"
+    },
+    {
+      "case": "rectangles-25",
+      "cli": [],
+      "parts": [
+        14
+      ],
+      "run": "probe-3"
+    },
+    {
+      "case": "rectangles-25",
+      "cli": [],
+      "parts": [
+        14
+      ],
+      "run": "detail-3"
+    },
+    {
+      "case": "rectangles-50",
+      "cli": [],
+      "parts": [
+        14
+      ],
+      "run": "probe-1"
+    },
+    {
+      "case": "rectangles-50",
+      "cli": [],
+      "parts": [
+        14
+      ],
+      "run": "probe-2"
+    },
+    {
+      "case": "rectangles-50",
+      "cli": [],
+      "parts": [
+        14
+      ],
+      "run": "probe-3"
+    },
+    {
+      "case": "rectangles-50",
+      "cli": [],
+      "parts": [
+        14
+      ],
+      "run": "detail-3"
+    },
+    {
+      "case": "rectangles-100",
+      "cli": [],
+      "parts": [
+        14
+      ],
+      "run": "probe-1"
+    },
+    {
+      "case": "rectangles-100",
+      "cli": [],
+      "parts": [
+        14
+      ],
+      "run": "probe-2"
+    },
+    {
+      "case": "rectangles-100",
+      "cli": [],
+      "parts": [
+        14
+      ],
+      "run": "probe-3"
+    },
+    {
+      "case": "rectangles-100",
+      "cli": [],
+      "parts": [
+        14
+      ],
+      "run": "detail-3"
+    },
+    {
+      "case": "data-40",
+      "cli": [],
+      "parts": [
+        14
+      ],
+      "run": "probe-1"
+    },
+    {
+      "case": "data-40",
+      "cli": [],
+      "parts": [
+        14
+      ],
+      "run": "probe-2"
+    },
+    {
+      "case": "data-40",
+      "cli": [],
+      "parts": [
+        14
+      ],
+      "run": "probe-3"
+    },
+    {
+      "case": "data-40",
+      "cli": [],
+      "parts": [
+        14
+      ],
+      "run": "detail-3"
+    },
+    {
+      "case": "shapes-377",
+      "cli": [
+        {
+          "compressed_deltas": {
+            "docProps/custom.xml": -1
+          },
+          "equal_command_replies": 250,
+          "equal_save_reply": false,
+          "save_bytes": [
+            12108,
+            12107
+          ]
+        },
+        {
+          "compressed_deltas": {
+            "docProps/custom.xml": -1
+          },
+          "equal_command_replies": 250,
+          "equal_save_reply": false,
+          "save_bytes": [
+            13262,
+            13261
+          ]
+        },
+        {
+          "compressed_deltas": {
+            "docProps/custom.xml": -1
+          },
+          "equal_command_replies": 250,
+          "equal_save_reply": false,
+          "save_bytes": [
+            14171,
+            14170
+          ]
+        },
+        {
+          "compressed_deltas": {
+            "docProps/custom.xml": -1
+          },
+          "equal_command_replies": 250,
+          "equal_save_reply": false,
+          "save_bytes": [
+            15426,
+            15425
+          ]
+        },
+        {
+          "compressed_deltas": {
+            "docProps/custom.xml": -1
+          },
+          "equal_command_replies": 250,
+          "equal_save_reply": false,
+          "save_bytes": [
+            16383,
+            16382
+          ]
+        },
+        {
+          "compressed_deltas": {
+            "docProps/custom.xml": -1
+          },
+          "equal_command_replies": 250,
+          "equal_save_reply": false,
+          "save_bytes": [
+            17450,
+            17449
+          ]
+        },
+        {
+          "compressed_deltas": {
+            "docProps/custom.xml": -1
+          },
+          "equal_command_replies": 250,
+          "equal_save_reply": false,
+          "save_bytes": [
+            18660,
+            18659
+          ]
+        },
+        {
+          "compressed_deltas": {
+            "docProps/custom.xml": -1
+          },
+          "equal_command_replies": 250,
+          "equal_save_reply": false,
+          "save_bytes": [
+            19862,
+            19861
+          ]
+        },
+        {
+          "compressed_deltas": {
+            "docProps/custom.xml": -1
+          },
+          "equal_command_replies": 250,
+          "equal_save_reply": false,
+          "save_bytes": [
+            21070,
+            21069
+          ]
+        },
+        {
+          "compressed_deltas": {
+            "docProps/custom.xml": -1
+          },
+          "equal_command_replies": 250,
+          "equal_save_reply": false,
+          "save_bytes": [
+            22178,
+            22177
+          ]
+        }
+      ],
+      "parts": [
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14
+      ],
+      "run": "probe-3"
+    },
+    {
+      "case": "shapes-377",
+      "cli": [
+        {
+          "compressed_deltas": {
+            "docProps/custom.xml": -1
+          },
+          "equal_command_replies": 250,
+          "equal_save_reply": false,
+          "save_bytes": [
+            12108,
+            12107
+          ]
+        },
+        {
+          "compressed_deltas": {
+            "docProps/custom.xml": -1
+          },
+          "equal_command_replies": 250,
+          "equal_save_reply": false,
+          "save_bytes": [
+            13262,
+            13261
+          ]
+        },
+        {
+          "compressed_deltas": {
+            "docProps/custom.xml": -1
+          },
+          "equal_command_replies": 250,
+          "equal_save_reply": false,
+          "save_bytes": [
+            14171,
+            14170
+          ]
+        },
+        {
+          "compressed_deltas": {
+            "docProps/custom.xml": -1
+          },
+          "equal_command_replies": 250,
+          "equal_save_reply": false,
+          "save_bytes": [
+            15426,
+            15425
+          ]
+        },
+        {
+          "compressed_deltas": {
+            "docProps/custom.xml": -1
+          },
+          "equal_command_replies": 250,
+          "equal_save_reply": false,
+          "save_bytes": [
+            16383,
+            16382
+          ]
+        },
+        {
+          "compressed_deltas": {
+            "docProps/custom.xml": -1
+          },
+          "equal_command_replies": 250,
+          "equal_save_reply": false,
+          "save_bytes": [
+            17450,
+            17449
+          ]
+        },
+        {
+          "compressed_deltas": {
+            "docProps/custom.xml": -1
+          },
+          "equal_command_replies": 250,
+          "equal_save_reply": false,
+          "save_bytes": [
+            18660,
+            18659
+          ]
+        },
+        {
+          "compressed_deltas": {
+            "docProps/custom.xml": -1
+          },
+          "equal_command_replies": 250,
+          "equal_save_reply": false,
+          "save_bytes": [
+            19862,
+            19861
+          ]
+        },
+        {
+          "compressed_deltas": {
+            "docProps/custom.xml": -1
+          },
+          "equal_command_replies": 250,
+          "equal_save_reply": false,
+          "save_bytes": [
+            21070,
+            21069
+          ]
+        },
+        {
+          "compressed_deltas": {
+            "docProps/custom.xml": -1
+          },
+          "equal_command_replies": 250,
+          "equal_save_reply": false,
+          "save_bytes": [
+            22178,
+            22177
+          ]
+        }
+      ],
+      "parts": [
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14
+      ],
+      "run": "detail-3"
+    },
+    {
+      "case": "ports-1900",
+      "cli": [],
+      "parts": [
+        15
+      ],
+      "run": "probe-3"
+    },
+    {
+      "case": "ports-1900",
+      "cli": [],
+      "parts": [
+        15
+      ],
+      "run": "detail-3"
+    },
+    {
+      "case": "large-edit",
+      "cli": [
+        {
+          "compressed_deltas": {
+            "docProps/custom.xml": -1
+          },
+          "equal_command_replies": 20,
+          "equal_save_reply": false,
+          "save_bytes": [
+            22500,
+            22499
+          ]
+        }
+      ],
+      "parts": [
+        15
+      ],
+      "run": "probe-3"
+    },
+    {
+      "case": "large-edit",
+      "cli": [
+        {
+          "compressed_deltas": {
+            "docProps/custom.xml": -1
+          },
+          "equal_command_replies": 20,
+          "equal_save_reply": false,
+          "save_bytes": [
+            22500,
+            22499
+          ]
+        }
+      ],
+      "parts": [
+        15
+      ],
+      "run": "detail-3"
+    },
+    {
+      "case": "san-large",
+      "cli": [],
+      "parts": [
+        209
+      ],
+      "run": "probe-3"
+    },
+    {
+      "case": "san-large",
+      "cli": [],
+      "parts": [
+        209
+      ],
+      "run": "detail-3"
+    },
+    {
+      "case": "rectangles-25",
+      "cli": [],
+      "parts": [
+        14
+      ],
+      "run": "probe-4"
+    },
+    {
+      "case": "rectangles-50",
+      "cli": [],
+      "parts": [
+        14
+      ],
+      "run": "probe-4"
+    },
+    {
+      "case": "rectangles-100",
+      "cli": [],
+      "parts": [
+        14
+      ],
+      "run": "probe-4"
+    },
+    {
+      "case": "data-40",
+      "cli": [],
+      "parts": [
+        14
+      ],
+      "run": "probe-4"
+    },
+    {
+      "case": "rectangles-25",
+      "cli": [],
+      "parts": [
+        14
+      ],
+      "run": "probe-5"
+    },
+    {
+      "case": "rectangles-50",
+      "cli": [],
+      "parts": [
+        14
+      ],
+      "run": "probe-5"
+    },
+    {
+      "case": "rectangles-100",
+      "cli": [],
+      "parts": [
+        14
+      ],
+      "run": "probe-5"
+    },
+    {
+      "case": "data-40",
+      "cli": [],
+      "parts": [
+        14
+      ],
+      "run": "probe-5"
+    },
+    {
+      "case": "rectangles-25",
+      "cli": [],
+      "parts": [
+        14
+      ],
+      "run": "probe-6"
+    },
+    {
+      "case": "rectangles-50",
+      "cli": [],
+      "parts": [
+        14
+      ],
+      "run": "probe-6"
+    },
+    {
+      "case": "rectangles-100",
+      "cli": [],
+      "parts": [
+        14
+      ],
+      "run": "probe-6"
+    },
+    {
+      "case": "data-40",
+      "cli": [],
+      "parts": [
+        14
+      ],
+      "run": "probe-6"
+    },
+    {
+      "case": "rectangles-25",
+      "cli": [],
+      "parts": [
+        14
+      ],
+      "run": "probe-7"
+    },
+    {
+      "case": "rectangles-50",
+      "cli": [],
+      "parts": [
+        14
+      ],
+      "run": "probe-7"
+    },
+    {
+      "case": "rectangles-100",
+      "cli": [],
+      "parts": [
+        14
+      ],
+      "run": "probe-7"
+    },
+    {
+      "case": "data-40",
+      "cli": [],
+      "parts": [
+        14
+      ],
+      "run": "probe-7"
+    }
+  ]
+}

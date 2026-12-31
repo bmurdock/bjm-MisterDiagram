@@ -1,0 +1,59 @@
+{
+  "upstream": "https://github.com/MisterDiagram/MisterDiagram",
+  "branch": "master",
+  "revision": "9c9a8af84a6347c0d9b0f0d041c1b61e77e2b3c0",
+  "baseline_date_utc": "2026-12-30",
+  "machine": {
+    "cpu": "Apple M1 Max",
+    "physical_cores": 10,
+    "logical_cores": 10,
+    "ram_bytes": 34359738368,
+    "architecture": "arm64",
+    "os": "macOS 26.6.2 (25G83)"
+  },
+  "toolchain": {
+    "rustc": "1.95.0 (59807616e 2026-04-14)",
+    "cargo": "1.95.0 (f2d3ce0bd 2026-03-21)",
+    "host": "aarch64-apple-darwin",
+    "llvm": "22.1.2",
+    "python": "3.14.5"
+  },
+  "build": {
+    "profile": "release",
+    "locked": true,
+    "opt_level": 3,
+    "lto": "thin",
+    "codegen_units": 16,
+    "debug": 0,
+    "CRAFT_FONTS_DIR": "",
+    "reference_cargo_seconds": 108.877,
+    "probe_cargo_seconds": 78.941
+  },
+  "procedure": {
+    "drivers": ["tools/bench/authoring.rs", "misterdiagram run"],
+    "harness": "tools/bench/measure.py",
+    "serial": true,
+    "external_guard": false,
+    "session_memory_mib": 2048,
+    "order": ["reference", "probe", "detail", "controls"],
+    "post_timing_provider_census": {
+      "profile": "dev",
+      "reference_pass": 3,
+      "reference_files": 17,
+      "placement_witness": true,
+      "observed_file_comparisons": 35
+    },
+    "warm_small_control_pairs": 4,
+    "excluded_smoke_tests": ["rectangles-25 and data-40 once each in probe and detail before primary probe timing"],
+    "timed_small_repeats": 3,
+    "timed_large_repeats": 1,
+    "diagnostic_repeats": 1,
+    "selection": "Median by process wall seconds within each timed configuration and case",
+    "rss": "Maximum child resident bytes from /usr/bin/time -l",
+    "clock": "Python time.monotonic around the time-wrapped process, Rust Instant inside"
+  },
+  "related_source_only": {
+    "diagram_mac_revision": "18f1bb72b8d057f3b64bde6cca1054c9f058a6d0",
+    "engine_pin": "c759c91cb11432265331fcfe102ae0f5e6bd8789"
+  }
+}

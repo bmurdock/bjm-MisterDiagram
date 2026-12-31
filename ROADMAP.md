@@ -15,6 +15,8 @@ The office network, SAN topology and fabric page are three witnesses. The SAN do
 
 ## Progress
 
+- 2026-12-31 — [#39, Experiment 1](docs/issue-39-publication.md) measured eight generated workloads on upstream `9c9a8af`. The 7,965 strict publications built 34,571 evaluators. Reusing lookup work within one Shape Data assignment is the first proposed trial. No implementation or acceptance target changed.
+
 - 2026-11-04: M5 met at M5.127 and released as 0.1.0-beta.1. PowerPoint 2021 opens all fifteen acceptance exports without repair; the office and SAN decks keep every connector attached and labels with their shapes through a move; Visio 2021 opens the three MCP-authored drawings unrepaired with Connects 18/80/20.
 
 - 2026-11-03: M5.122 through M5.126 implement native PPTX shapes, editable text, preset connector attachments, pictures and fresh MCP export acceptance. The shared evaluated form keeps renderer pixels unchanged; the named approximations and pending native acceptance remain in gaps.md.

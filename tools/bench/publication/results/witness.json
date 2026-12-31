@@ -1,0 +1,2499 @@
+[
+  {
+    "command": "shape.draw.rect",
+    "internal_net": {
+      "cell_add": 25,
+      "cell_edit": 1,
+      "changed_sheets": 9,
+      "created": 1,
+      "modified": 1,
+      "outside_direct": 1,
+      "relationships": 1,
+      "stored": 1
+    },
+    "journal": 1,
+    "label": "seed",
+    "reply": {
+      "id": 1
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 878,
+      "Edges": 339,
+      "LocalAffected": 188,
+      "LocalProbes": 188,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "shape.draw.rect",
+    "internal_net": {
+      "cell_add": 25,
+      "changed_sheets": 1,
+      "created": 1
+    },
+    "journal": 2,
+    "label": "seed",
+    "reply": {
+      "id": 2
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 25,
+      "Edges": 357,
+      "LocalAffected": 12,
+      "LocalProbes": 200,
+      "PlainCandidates": 1,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "shape.draw.rect",
+    "internal_net": {
+      "cell_add": 25,
+      "changed_sheets": 1,
+      "created": 1
+    },
+    "journal": 3,
+    "label": "seed",
+    "reply": {
+      "id": 3
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 25,
+      "Edges": 375,
+      "LocalAffected": 12,
+      "LocalProbes": 212,
+      "PlainCandidates": 2,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "shape.draw.rect",
+    "internal_net": {
+      "cell_add": 25,
+      "changed_sheets": 1,
+      "created": 1
+    },
+    "journal": 4,
+    "label": "seed",
+    "reply": {
+      "id": 4
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 25,
+      "Edges": 393,
+      "LocalAffected": 12,
+      "LocalProbes": 224,
+      "PlainCandidates": 3,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "shape.draw.rect",
+    "internal_net": {
+      "cell_add": 25,
+      "changed_sheets": 1,
+      "created": 1
+    },
+    "journal": 5,
+    "label": "seed",
+    "reply": {
+      "id": 5
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 25,
+      "Edges": 411,
+      "LocalAffected": 12,
+      "LocalProbes": 236,
+      "PlainCandidates": 4,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "shape.draw.rect",
+    "internal_net": {
+      "cell_add": 25,
+      "changed_sheets": 1,
+      "created": 1
+    },
+    "journal": 6,
+    "label": "seed",
+    "reply": {
+      "id": 6
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 25,
+      "Edges": 429,
+      "LocalAffected": 12,
+      "LocalProbes": 248,
+      "PlainCandidates": 5,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "shape.draw.rect",
+    "internal_net": {
+      "cell_add": 25,
+      "changed_sheets": 1,
+      "created": 1
+    },
+    "journal": 7,
+    "label": "seed",
+    "reply": {
+      "id": 7
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 25,
+      "Edges": 447,
+      "LocalAffected": 12,
+      "LocalProbes": 260,
+      "PlainCandidates": 6,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "shape.draw.rect",
+    "internal_net": {
+      "cell_add": 25,
+      "changed_sheets": 1,
+      "created": 1
+    },
+    "journal": 8,
+    "label": "seed",
+    "reply": {
+      "id": 8
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 25,
+      "Edges": 465,
+      "LocalAffected": 12,
+      "LocalProbes": 272,
+      "PlainCandidates": 7,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "shape.draw.rect",
+    "internal_net": {
+      "cell_add": 25,
+      "changed_sheets": 1,
+      "created": 1
+    },
+    "journal": 9,
+    "label": "seed",
+    "reply": {
+      "id": 9
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 25,
+      "Edges": 483,
+      "LocalAffected": 12,
+      "LocalProbes": 284,
+      "PlainCandidates": 8,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "shape.draw.rect",
+    "internal_net": {
+      "cell_add": 25,
+      "changed_sheets": 1,
+      "created": 1
+    },
+    "journal": 10,
+    "label": "seed",
+    "reply": {
+      "id": 10
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 25,
+      "Edges": 501,
+      "LocalAffected": 12,
+      "LocalProbes": 296,
+      "PlainCandidates": 9,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "sheet.section.add",
+    "internal_net": {
+      "changed_sheets": 1,
+      "modified": 1
+    },
+    "journal": 11,
+    "label": "user section",
+    "reply": {},
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "Edges": 504,
+      "LocalAffected": 12,
+      "LocalProbes": 296,
+      "PlainCandidates": 9,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "sheet.row.add",
+    "internal_net": {
+      "cell_add": 2,
+      "changed_sheets": 1,
+      "modified": 1
+    },
+    "journal": 12,
+    "label": "user row",
+    "reply": {
+      "index": 0
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 2,
+      "Edges": 504,
+      "LocalAffected": 12,
+      "LocalProbes": 296,
+      "PlainCandidates": 9,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "sheet.section.add",
+    "internal_net": {
+      "changed_sheets": 1,
+      "modified": 1
+    },
+    "journal": 13,
+    "label": "user section",
+    "reply": {},
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "Edges": 504,
+      "LocalAffected": 12,
+      "LocalProbes": 296,
+      "PlainCandidates": 8,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "sheet.row.add",
+    "internal_net": {
+      "cell_add": 2,
+      "changed_sheets": 1,
+      "modified": 1
+    },
+    "journal": 14,
+    "label": "user row",
+    "reply": {
+      "index": 0
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 2,
+      "Edges": 504,
+      "LocalAffected": 12,
+      "LocalProbes": 296,
+      "PlainCandidates": 8,
+      "Publications": 1
+    }
+  },
+  {
+    "choice_inputs": [
+      1,
+      2
+    ],
+    "command": "sheet.set",
+    "internal_net": {
+      "cell_edit": 1,
+      "changed_sheets": 1,
+      "formula": 1,
+      "modified": 1,
+      "stored": 1
+    },
+    "journal": 15,
+    "label": "branch",
+    "reply": {},
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 1,
+      "Edges": 506,
+      "LocalAffected": 1,
+      "LocalProbes": 297,
+      "PlainCandidates": 8,
+      "Publications": 1
+    }
+  },
+  {
+    "choice_inputs": [
+      1,
+      2
+    ],
+    "command": "sheet.set",
+    "internal_net": {
+      "cell_edit": 1,
+      "changed_sheets": 1,
+      "formula": 1,
+      "modified": 1,
+      "stored": 1
+    },
+    "journal": 16,
+    "label": "chain",
+    "reply": {},
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 1,
+      "Edges": 507,
+      "LocalAffected": 1,
+      "LocalProbes": 298,
+      "PlainCandidates": 8,
+      "Publications": 1
+    }
+  },
+  {
+    "choice_inputs": [
+      1,
+      2
+    ],
+    "command": "sheet.section.add",
+    "internal_net": {
+      "changed_sheets": 1,
+      "modified": 1
+    },
+    "journal": 17,
+    "label": "user section",
+    "reply": {},
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "Edges": 507,
+      "LocalAffected": 12,
+      "LocalProbes": 298,
+      "PlainCandidates": 7,
+      "Publications": 1
+    }
+  },
+  {
+    "choice_inputs": [
+      1,
+      2
+    ],
+    "command": "sheet.row.add",
+    "internal_net": {
+      "cell_add": 2,
+      "changed_sheets": 1,
+      "modified": 1
+    },
+    "journal": 18,
+    "label": "user row",
+    "reply": {
+      "index": 0
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 2,
+      "Edges": 507,
+      "LocalAffected": 12,
+      "LocalProbes": 298,
+      "PlainCandidates": 7,
+      "Publications": 1
+    }
+  },
+  {
+    "choice_inputs": [
+      1,
+      2
+    ],
+    "command": "sheet.set",
+    "internal_net": {
+      "cell_edit": 1,
+      "changed_sheets": 1,
+      "formula": 1,
+      "modified": 1,
+      "stored": 1
+    },
+    "journal": 19,
+    "label": "fan",
+    "reply": {},
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 1,
+      "Edges": 508,
+      "LocalAffected": 1,
+      "LocalProbes": 299,
+      "PlainCandidates": 7,
+      "Publications": 1
+    }
+  },
+  {
+    "choice_inputs": [
+      1,
+      2
+    ],
+    "command": "sheet.section.add",
+    "internal_net": {
+      "changed_sheets": 1,
+      "modified": 1
+    },
+    "journal": 20,
+    "label": "user section",
+    "reply": {},
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "Edges": 508,
+      "LocalAffected": 12,
+      "LocalProbes": 299,
+      "PlainCandidates": 6,
+      "Publications": 1
+    }
+  },
+  {
+    "choice_inputs": [
+      1,
+      2
+    ],
+    "command": "sheet.row.add",
+    "internal_net": {
+      "cell_add": 2,
+      "changed_sheets": 1,
+      "modified": 1
+    },
+    "journal": 21,
+    "label": "user row",
+    "reply": {
+      "index": 0
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 2,
+      "Edges": 508,
+      "LocalAffected": 12,
+      "LocalProbes": 299,
+      "PlainCandidates": 6,
+      "Publications": 1
+    }
+  },
+  {
+    "choice_inputs": [
+      1,
+      2
+    ],
+    "command": "sheet.set",
+    "internal_net": {
+      "cell_edit": 1,
+      "changed_sheets": 1,
+      "formula": 1,
+      "modified": 1,
+      "stored": 1
+    },
+    "journal": 22,
+    "label": "fan",
+    "reply": {},
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 1,
+      "Edges": 509,
+      "LocalAffected": 1,
+      "LocalProbes": 300,
+      "PlainCandidates": 6,
+      "Publications": 1
+    }
+  },
+  {
+    "choice_inputs": [
+      1,
+      2
+    ],
+    "command": "sheet.section.add",
+    "internal_net": {
+      "changed_sheets": 1,
+      "modified": 1
+    },
+    "journal": 23,
+    "label": "user section",
+    "reply": {},
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "Edges": 509,
+      "LocalAffected": 12,
+      "LocalProbes": 300,
+      "PlainCandidates": 5,
+      "Publications": 1
+    }
+  },
+  {
+    "choice_inputs": [
+      1,
+      2
+    ],
+    "command": "sheet.row.add",
+    "internal_net": {
+      "cell_add": 2,
+      "changed_sheets": 1,
+      "modified": 1
+    },
+    "journal": 24,
+    "label": "user row",
+    "reply": {
+      "index": 0
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 2,
+      "Edges": 509,
+      "LocalAffected": 12,
+      "LocalProbes": 300,
+      "PlainCandidates": 5,
+      "Publications": 1
+    }
+  },
+  {
+    "choice_inputs": [
+      1,
+      2
+    ],
+    "command": "sheet.set",
+    "internal_net": {
+      "cell_edit": 1,
+      "changed_sheets": 1,
+      "formula": 1,
+      "modified": 1,
+      "stored": 1
+    },
+    "journal": 25,
+    "label": "fan",
+    "reply": {},
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 1,
+      "Edges": 510,
+      "LocalAffected": 1,
+      "LocalProbes": 301,
+      "PlainCandidates": 5,
+      "Publications": 1
+    }
+  },
+  {
+    "choice_inputs": [
+      1,
+      2
+    ],
+    "command": "sheet.section.add",
+    "internal_net": {
+      "changed_sheets": 1,
+      "modified": 1
+    },
+    "journal": 26,
+    "label": "user section",
+    "reply": {},
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "Edges": 510,
+      "LocalAffected": 12,
+      "LocalProbes": 301,
+      "PlainCandidates": 4,
+      "Publications": 1
+    }
+  },
+  {
+    "choice_inputs": [
+      1,
+      2
+    ],
+    "command": "sheet.row.add",
+    "internal_net": {
+      "cell_add": 2,
+      "changed_sheets": 1,
+      "modified": 1
+    },
+    "journal": 27,
+    "label": "user row",
+    "reply": {
+      "index": 0
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 2,
+      "Edges": 510,
+      "LocalAffected": 12,
+      "LocalProbes": 301,
+      "PlainCandidates": 4,
+      "Publications": 1
+    }
+  },
+  {
+    "choice_inputs": [
+      1,
+      2
+    ],
+    "command": "sheet.set",
+    "internal_net": {
+      "cell_edit": 1,
+      "changed_sheets": 1,
+      "formula": 1,
+      "modified": 1,
+      "stored": 1
+    },
+    "journal": 28,
+    "label": "fan",
+    "reply": {},
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 1,
+      "Edges": 511,
+      "LocalAffected": 1,
+      "LocalProbes": 302,
+      "PlainCandidates": 4,
+      "Publications": 1
+    }
+  },
+  {
+    "choice_inputs": [
+      1,
+      2
+    ],
+    "command": "sheet.section.add",
+    "internal_net": {
+      "changed_sheets": 1,
+      "modified": 1
+    },
+    "journal": 29,
+    "label": "user section",
+    "reply": {},
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "Edges": 511,
+      "LocalAffected": 12,
+      "LocalProbes": 302,
+      "PlainCandidates": 3,
+      "Publications": 1
+    }
+  },
+  {
+    "choice_inputs": [
+      1,
+      2
+    ],
+    "command": "sheet.row.add",
+    "internal_net": {
+      "cell_add": 2,
+      "changed_sheets": 1,
+      "modified": 1
+    },
+    "journal": 30,
+    "label": "user row",
+    "reply": {
+      "index": 0
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 2,
+      "Edges": 511,
+      "LocalAffected": 12,
+      "LocalProbes": 302,
+      "PlainCandidates": 3,
+      "Publications": 1
+    }
+  },
+  {
+    "choice_inputs": [
+      1,
+      2
+    ],
+    "command": "sheet.set",
+    "internal_net": {
+      "cell_edit": 1,
+      "changed_sheets": 1,
+      "formula": 1,
+      "modified": 1,
+      "stored": 1
+    },
+    "journal": 31,
+    "label": "fan",
+    "reply": {},
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 1,
+      "Edges": 512,
+      "LocalAffected": 1,
+      "LocalProbes": 303,
+      "PlainCandidates": 3,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "sheet.get",
+    "journal": 31,
+    "label": "before switch",
+    "reply": {
+      "cached": "2",
+      "formula": "IF(Sheet.1!Width>1,Sheet.2!Width,Sheet.3!Width)",
+      "name": "User.Choice",
+      "units": null,
+      "value": "2"
+    },
+    "unsaved": true
+  },
+  {
+    "command": "sheet.get",
+    "journal": 31,
+    "label": "before switch",
+    "reply": {
+      "cached": "4",
+      "formula": "Sheet.4!User.Choice*2",
+      "name": "User.Next",
+      "units": null,
+      "value": "4"
+    },
+    "unsaved": true
+  },
+  {
+    "command": "sheet.get",
+    "journal": 31,
+    "label": "before switch",
+    "reply": {
+      "cached": "5",
+      "formula": "Sheet.5!User.Next+1",
+      "name": "User.Fan",
+      "units": null,
+      "value": "5"
+    },
+    "unsaved": true
+  },
+  {
+    "choice_inputs": [
+      1,
+      3
+    ],
+    "command": "sheet.set",
+    "internal_net": {
+      "cell_edit": 4,
+      "changed_sheets": 1,
+      "geometry": 1,
+      "modified": 1,
+      "stored": 4
+    },
+    "journal": 32,
+    "label": "switch input",
+    "reply": {},
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 1,
+      "Edges": 512,
+      "LocalAffected": 13,
+      "LocalProbes": 303,
+      "PlainCandidates": 2,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "sheet.get",
+    "journal": 32,
+    "label": "after switch",
+    "reply": {
+      "cached": "2",
+      "formula": "IF(Sheet.1!Width>1,Sheet.2!Width,Sheet.3!Width)",
+      "name": "User.Choice",
+      "units": null,
+      "value": "2"
+    },
+    "unsaved": true
+  },
+  {
+    "command": "sheet.get",
+    "journal": 32,
+    "label": "after switch",
+    "reply": {
+      "cached": "4",
+      "formula": "Sheet.4!User.Choice*2",
+      "name": "User.Next",
+      "units": null,
+      "value": "4"
+    },
+    "unsaved": true
+  },
+  {
+    "command": "sheet.get",
+    "journal": 32,
+    "label": "after switch",
+    "reply": {
+      "cached": "5",
+      "formula": "Sheet.5!User.Next+1",
+      "name": "User.Fan",
+      "units": null,
+      "value": "5"
+    },
+    "unsaved": true
+  },
+  {
+    "choice_inputs": [
+      1,
+      3
+    ],
+    "command": "sheet.set",
+    "internal_net": {
+      "cell_edit": 4,
+      "changed_sheets": 1,
+      "geometry": 1,
+      "modified": 1,
+      "stored": 4
+    },
+    "journal": 33,
+    "label": "inactive input",
+    "reply": {},
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 1,
+      "Edges": 512,
+      "LocalAffected": 6,
+      "LocalProbes": 303,
+      "PlainCandidates": 2,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "sheet.get",
+    "journal": 33,
+    "label": "inactive",
+    "reply": {
+      "cached": "2",
+      "formula": "IF(Sheet.1!Width>1,Sheet.2!Width,Sheet.3!Width)",
+      "name": "User.Choice",
+      "units": null,
+      "value": "2"
+    },
+    "unsaved": true
+  },
+  {
+    "command": "sheet.get",
+    "journal": 33,
+    "label": "inactive",
+    "reply": {
+      "cached": "4",
+      "formula": "Sheet.4!User.Choice*2",
+      "name": "User.Next",
+      "units": null,
+      "value": "4"
+    },
+    "unsaved": true
+  },
+  {
+    "command": "sheet.get",
+    "journal": 33,
+    "label": "inactive",
+    "reply": {
+      "cached": "5",
+      "formula": "Sheet.5!User.Next+1",
+      "name": "User.Fan",
+      "units": null,
+      "value": "5"
+    },
+    "unsaved": true
+  },
+  {
+    "choice_inputs": [
+      1,
+      3
+    ],
+    "command": "sheet.set",
+    "internal_net": {
+      "cell_edit": 11,
+      "changed_sheets": 8,
+      "geometry": 1,
+      "modified": 8,
+      "outside_direct": 7,
+      "stored": 11
+    },
+    "journal": 34,
+    "label": "active input",
+    "reply": {},
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 1,
+      "Edges": 512,
+      "LocalAffected": 13,
+      "LocalProbes": 303,
+      "PlainCandidates": 2,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "sheet.get",
+    "journal": 34,
+    "label": "propagate",
+    "reply": {
+      "cached": "4",
+      "formula": "IF(Sheet.1!Width>1,Sheet.2!Width,Sheet.3!Width)",
+      "name": "User.Choice",
+      "units": null,
+      "value": "4"
+    },
+    "unsaved": true
+  },
+  {
+    "command": "sheet.get",
+    "journal": 34,
+    "label": "propagate",
+    "reply": {
+      "cached": "8",
+      "formula": "Sheet.4!User.Choice*2",
+      "name": "User.Next",
+      "units": null,
+      "value": "8"
+    },
+    "unsaved": true
+  },
+  {
+    "command": "sheet.get",
+    "journal": 34,
+    "label": "propagate",
+    "reply": {
+      "cached": "9",
+      "formula": "Sheet.5!User.Next+1",
+      "name": "User.Fan",
+      "units": null,
+      "value": "9"
+    },
+    "unsaved": true
+  },
+  {
+    "choice_inputs": [
+      3
+    ],
+    "command": "sheet.set",
+    "internal_net": {
+      "cell_edit": 1,
+      "changed_sheets": 1,
+      "formula": 1,
+      "modified": 1
+    },
+    "journal": 35,
+    "label": "same number",
+    "reply": {},
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 1,
+      "Edges": 511,
+      "LocalAffected": 7,
+      "LocalProbes": 303,
+      "PlainCandidates": 3,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "sheet.get",
+    "journal": 35,
+    "label": "rewritten",
+    "reply": {
+      "cached": "4",
+      "formula": "Sheet.3!Width+0",
+      "name": "User.Choice",
+      "units": null,
+      "value": "4"
+    },
+    "unsaved": true
+  },
+  {
+    "command": "sheet.get",
+    "journal": 35,
+    "label": "rewritten",
+    "reply": {
+      "cached": "8",
+      "formula": "Sheet.4!User.Choice*2",
+      "name": "User.Next",
+      "units": null,
+      "value": "8"
+    },
+    "unsaved": true
+  },
+  {
+    "command": "sheet.get",
+    "journal": 35,
+    "label": "rewritten",
+    "reply": {
+      "cached": "9",
+      "formula": "Sheet.5!User.Next+1",
+      "name": "User.Fan",
+      "units": null,
+      "value": "9"
+    },
+    "unsaved": true
+  },
+  {
+    "choice_inputs": [
+      3
+    ],
+    "command": "sheet.set",
+    "internal_net": {
+      "cell_add": 1,
+      "changed_sheets": 1,
+      "colors_added": 1,
+      "modified": 1
+    },
+    "journal": 36,
+    "label": "color literal",
+    "reply": {},
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 1,
+      "Edges": 421,
+      "LocalAffected": 1,
+      "LocalProbes": 304,
+      "PlainCandidates": 2,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "sheet.get",
+    "journal": 36,
+    "label": "color read",
+    "reply": {
+      "cached": "#0c2238",
+      "formula": null,
+      "name": "FillForegnd",
+      "units": null,
+      "value": "26"
+    },
+    "unsaved": true
+  },
+  {
+    "after": 3,
+    "before": 2,
+    "label": "palette"
+  },
+  {
+    "choice_inputs": [
+      3
+    ],
+    "command": "file.save",
+    "journal": 37,
+    "label": "before-rollback",
+    "reply": {
+      "warning_count": 0,
+      "warnings": []
+    },
+    "unsaved": false
+  },
+  {
+    "command": "shape.move",
+    "error": "shape not found",
+    "label": "invalid shape",
+    "rollback": true
+  },
+  {
+    "choice_inputs": [
+      3
+    ],
+    "command": "engine.batch",
+    "error": "batch command index 1 (command 2): shape not found",
+    "internal_net": {
+      "cell_edit": 11,
+      "changed_sheets": 8,
+      "geometry": 1,
+      "modified": 8,
+      "outside_direct": 7,
+      "stored": 11
+    },
+    "label": "bad batch",
+    "rollback": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 179,
+      "Edges": 511,
+      "LocalAffected": 21,
+      "LocalProbes": 303,
+      "Publications": 1
+    }
+  },
+  {
+    "choice_inputs": [
+      3
+    ],
+    "command": "file.save",
+    "journal": 38,
+    "label": "after-rollback",
+    "reply": {
+      "warning_count": 0,
+      "warnings": []
+    },
+    "unsaved": false
+  },
+  {
+    "choice_inputs": [
+      3
+    ],
+    "command": "engine.batch",
+    "internal_net": {
+      "cell_edit": 11,
+      "changed_sheets": 8,
+      "geometry": 1,
+      "modified": 9,
+      "outside_direct": 7,
+      "stored": 11,
+      "text": 1
+    },
+    "journal": 40,
+    "label": "good batch",
+    "reply": {
+      "references": {},
+      "results": [
+        {},
+        {}
+      ]
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 2,
+      "ChangedKeys": 179,
+      "Edges": 1050,
+      "LocalAffected": 33,
+      "LocalProbes": 606,
+      "PlainCandidates": 2,
+      "Publications": 2
+    }
+  },
+  {
+    "command": "sheet.get",
+    "journal": 40,
+    "label": "batch",
+    "reply": {
+      "cached": "6",
+      "formula": "Sheet.3!Width+0",
+      "name": "User.Choice",
+      "units": null,
+      "value": "6"
+    },
+    "unsaved": true
+  },
+  {
+    "command": "sheet.get",
+    "journal": 40,
+    "label": "batch",
+    "reply": {
+      "cached": "12",
+      "formula": "Sheet.4!User.Choice*2",
+      "name": "User.Next",
+      "units": null,
+      "value": "12"
+    },
+    "unsaved": true
+  },
+  {
+    "command": "sheet.get",
+    "journal": 40,
+    "label": "batch",
+    "reply": {
+      "cached": "13",
+      "formula": "Sheet.5!User.Next+1",
+      "name": "User.Fan",
+      "units": null,
+      "value": "13"
+    },
+    "unsaved": true
+  },
+  {
+    "command": "edit.undo",
+    "journal": 41,
+    "label": "undo",
+    "reply": {
+      "changed": true
+    },
+    "unsaved": false
+  },
+  {
+    "command": "sheet.get",
+    "journal": 41,
+    "label": "undone",
+    "reply": {
+      "cached": "4",
+      "formula": "Sheet.3!Width+0",
+      "name": "User.Choice",
+      "units": null,
+      "value": "4"
+    },
+    "unsaved": false
+  },
+  {
+    "command": "sheet.get",
+    "journal": 41,
+    "label": "undone",
+    "reply": {
+      "cached": "8",
+      "formula": "Sheet.4!User.Choice*2",
+      "name": "User.Next",
+      "units": null,
+      "value": "8"
+    },
+    "unsaved": false
+  },
+  {
+    "command": "sheet.get",
+    "journal": 41,
+    "label": "undone",
+    "reply": {
+      "cached": "9",
+      "formula": "Sheet.5!User.Next+1",
+      "name": "User.Fan",
+      "units": null,
+      "value": "9"
+    },
+    "unsaved": false
+  },
+  {
+    "command": "edit.redo",
+    "journal": 42,
+    "label": "redo",
+    "reply": {
+      "changed": true
+    },
+    "unsaved": true
+  },
+  {
+    "command": "sheet.get",
+    "journal": 42,
+    "label": "redone",
+    "reply": {
+      "cached": "6",
+      "formula": "Sheet.3!Width+0",
+      "name": "User.Choice",
+      "units": null,
+      "value": "6"
+    },
+    "unsaved": true
+  },
+  {
+    "command": "sheet.get",
+    "journal": 42,
+    "label": "redone",
+    "reply": {
+      "cached": "12",
+      "formula": "Sheet.4!User.Choice*2",
+      "name": "User.Next",
+      "units": null,
+      "value": "12"
+    },
+    "unsaved": true
+  },
+  {
+    "command": "sheet.get",
+    "journal": 42,
+    "label": "redone",
+    "reply": {
+      "cached": "13",
+      "formula": "Sheet.5!User.Next+1",
+      "name": "User.Fan",
+      "units": null,
+      "value": "13"
+    },
+    "unsaved": true
+  },
+  {
+    "choice_inputs": [
+      3
+    ],
+    "command": "sheet.section.add",
+    "internal_net": {
+      "changed_sheets": 1,
+      "modified": 1
+    },
+    "journal": 43,
+    "label": "user section",
+    "reply": {},
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "Edges": 511,
+      "LocalAffected": 12,
+      "LocalProbes": 303,
+      "PlainCandidates": 2,
+      "Publications": 1
+    }
+  },
+  {
+    "choice_inputs": [
+      3
+    ],
+    "command": "sheet.row.add",
+    "internal_net": {
+      "cell_add": 2,
+      "changed_sheets": 1,
+      "modified": 1
+    },
+    "journal": 44,
+    "label": "user row",
+    "reply": {
+      "index": 0
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 2,
+      "Edges": 511,
+      "LocalAffected": 12,
+      "LocalProbes": 303,
+      "PlainCandidates": 2,
+      "Publications": 1
+    }
+  },
+  {
+    "choice_inputs": [
+      3
+    ],
+    "command": "sheet.set",
+    "internal_net": {
+      "cell_edit": 1,
+      "changed_sheets": 1,
+      "formula": 1,
+      "modified": 1,
+      "stored": 1
+    },
+    "journal": 45,
+    "label": "surviving reference",
+    "reply": {},
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 1,
+      "Edges": 522,
+      "LocalAffected": 1,
+      "LocalProbes": 304,
+      "PlainCandidates": 2,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "sheet.get",
+    "journal": 45,
+    "label": "provider exists",
+    "reply": {
+      "cached": "2",
+      "formula": "IFERROR(Sheet.10!Width,99)",
+      "name": "User.Lookup",
+      "units": null,
+      "value": "2"
+    },
+    "unsaved": true
+  },
+  {
+    "choice_inputs": [
+      3
+    ],
+    "command": "shape.delete",
+    "internal_net": {
+      "cell_drop": 27,
+      "changed_sheets": 1,
+      "deleted": 1
+    },
+    "journal": 46,
+    "label": "delete",
+    "reply": {},
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 27,
+      "Edges": 501,
+      "LocalProbes": 291,
+      "PlainCandidates": 2,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "sheet.get",
+    "journal": 46,
+    "label": "provider missing",
+    "reply": {
+      "cached": "2",
+      "formula": "IFERROR(Sheet.10!Width,99)",
+      "name": "User.Lookup",
+      "units": null,
+      "value": "99"
+    },
+    "unsaved": true
+  },
+  {
+    "choice_inputs": [
+      3
+    ],
+    "command": "shape.draw.rect",
+    "internal_net": {
+      "cell_add": 25,
+      "cell_edit": 1,
+      "changed_sheets": 2,
+      "created": 1,
+      "modified": 1,
+      "outside_direct": 1,
+      "stored": 1
+    },
+    "journal": 47,
+    "label": "reuse",
+    "reply": {
+      "id": 10
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 25,
+      "Edges": 518,
+      "LocalAffected": 13,
+      "LocalProbes": 303,
+      "PlainCandidates": 2,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "sheet.get",
+    "journal": 47,
+    "label": "provider replaced",
+    "reply": {
+      "cached": "1",
+      "formula": "IFERROR(Sheet.10!Width,99)",
+      "name": "User.Lookup",
+      "units": null,
+      "value": "1"
+    },
+    "unsaved": true
+  },
+  {
+    "command": "file.save",
+    "journal": 48,
+    "label": "dependencies",
+    "reply": {
+      "warning_count": 0,
+      "warnings": []
+    },
+    "unsaved": false
+  },
+  {
+    "command": "page.size",
+    "internal_net": {
+      "cell_edit": 3,
+      "changed_sheets": 9,
+      "modified": 1,
+      "outside_direct": 1,
+      "relationships": 1,
+      "stored": 3
+    },
+    "journal": 1,
+    "label": "page",
+    "reply": {},
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 853,
+      "Edges": 324,
+      "LocalAffected": 176,
+      "LocalProbes": 176,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "sheet.set",
+    "internal_net": {
+      "cell_add": 1,
+      "changed_sheets": 1
+    },
+    "journal": 2,
+    "label": "route",
+    "reply": {},
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 1,
+      "Edges": 323,
+      "LocalProbes": 176,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "shape.draw.rect",
+    "internal_net": {
+      "cell_add": 25,
+      "changed_sheets": 1,
+      "created": 1
+    },
+    "journal": 3,
+    "label": "box",
+    "reply": {
+      "id": 1
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 25,
+      "Edges": 337,
+      "LocalAffected": 12,
+      "LocalProbes": 188,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "shape.draw.rect",
+    "internal_net": {
+      "cell_add": 25,
+      "changed_sheets": 1,
+      "created": 1
+    },
+    "journal": 4,
+    "label": "box",
+    "reply": {
+      "id": 2
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 25,
+      "Edges": 355,
+      "LocalAffected": 12,
+      "LocalProbes": 200,
+      "PlainCandidates": 1,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "master.drop",
+    "internal_net": {
+      "cell_add": 27,
+      "changed_sheets": 2,
+      "created": 1,
+      "relationships": 1
+    },
+    "journal": 5,
+    "label": "connector",
+    "providers": {
+      "Geometry1.X1": "Some(MasterShape { master: 2, shape: 5 })",
+      "PinX": "Some(MasterShape { master: 2, shape: 5 })",
+      "Width": "Some(PageShape { page: 0, shape: 3 })"
+    },
+    "reply": {
+      "id": 3,
+      "master": 2
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 31,
+      "Edges": 586,
+      "InheritedProbes": 37,
+      "LocalAffected": 6,
+      "LocalProbes": 206,
+      "PlainCandidates": 2,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "connect.dynamic",
+    "internal_net": {
+      "cell_add": 9,
+      "cell_drop": 2,
+      "cell_edit": 11,
+      "changed_sheets": 2,
+      "connection_lists": 1,
+      "connector_geometry": 1,
+      "formula": 2,
+      "geometry": 1,
+      "modified": 2,
+      "override_add": 8,
+      "override_drop": 2,
+      "stored": 11
+    },
+    "journal": 6,
+    "label": "glue",
+    "reply": {
+      "id": 3
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 22,
+      "Edges": 653,
+      "InheritedProbes": 35,
+      "LocalAffected": 13,
+      "LocalProbes": 213,
+      "PlainCandidates": 1,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "connect.dynamic",
+    "internal_net": {
+      "cell_add": 2,
+      "cell_edit": 11,
+      "changed_sheets": 2,
+      "connection_lists": 1,
+      "connector_geometry": 1,
+      "formula": 2,
+      "geometry": 1,
+      "modified": 2,
+      "override_add": 1,
+      "stored": 11
+    },
+    "journal": 7,
+    "label": "glue",
+    "reply": {
+      "id": 3
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 13,
+      "Edges": 669,
+      "InheritedKept": 3,
+      "InheritedProbes": 35,
+      "LocalAffected": 11,
+      "LocalProbes": 216,
+      "PlainCandidates": 1,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "sheet.set",
+    "internal_net": {
+      "cell_edit": 1,
+      "changed_sheets": 1,
+      "modified": 1,
+      "stored": 1
+    },
+    "journal": 8,
+    "label": "fixed",
+    "reply": {},
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 1,
+      "Edges": 625,
+      "InheritedKept": 8,
+      "InheritedProbes": 35,
+      "LocalProbes": 216,
+      "PlainCandidates": 2,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "sheet.set",
+    "internal_net": {
+      "cell_edit": 1,
+      "changed_sheets": 1,
+      "formula": 1,
+      "modified": 1
+    },
+    "journal": 9,
+    "label": "local pin",
+    "providers": {
+      "Geometry1.X1": "Some(MasterShape { master: 2, shape: 5 })",
+      "PinX": "Some(MasterShape { master: 2, shape: 5 })",
+      "Width": "Some(PageShape { page: 0, shape: 3 })"
+    },
+    "reply": {},
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 1,
+      "Edges": 624,
+      "InheritedKept": 7,
+      "InheritedProbes": 34,
+      "LocalAffected": 1,
+      "LocalProbes": 216,
+      "PlainCandidates": 2,
+      "Publications": 1
+    }
+  },
+  {
+    "effective_x1": "0",
+    "label": "initial",
+    "local_x1": null
+  },
+  {
+    "command": "file.save",
+    "journal": 10,
+    "label": "initial",
+    "providers": {
+      "Geometry1.X1": "Some(MasterShape { master: 2, shape: 5 })",
+      "PinX": "Some(MasterShape { master: 2, shape: 5 })",
+      "Width": "Some(PageShape { page: 0, shape: 3 })"
+    },
+    "reply": {
+      "warning_count": 0,
+      "warnings": []
+    },
+    "unsaved": false
+  },
+  {
+    "command": "shape.move",
+    "internal_net": {
+      "cell_add": 1,
+      "cell_edit": 9,
+      "changed_sheets": 2,
+      "connector_geometry": 1,
+      "geometry": 1,
+      "modified": 2,
+      "outside_direct": 1,
+      "override_add": 1,
+      "stored": 9
+    },
+    "journal": 11,
+    "label": "away",
+    "providers": {
+      "Geometry1.X1": "Some(PageShape { page: 0, shape: 3 })",
+      "PinX": "Some(MasterShape { master: 2, shape: 5 })",
+      "Width": "Some(PageShape { page: 0, shape: 3 })"
+    },
+    "reply": {},
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 5,
+      "Edges": 679,
+      "InheritedKept": 3,
+      "InheritedProbes": 33,
+      "LocalAffected": 11,
+      "LocalProbes": 216,
+      "PlainCandidates": 1,
+      "Publications": 1
+    }
+  },
+  {
+    "effective_x1": "1",
+    "label": "away",
+    "local_x1": {
+      "e": null,
+      "f": null,
+      "u": null,
+      "v": "1"
+    }
+  },
+  {
+    "command": "file.save",
+    "journal": 12,
+    "label": "away",
+    "providers": {
+      "Geometry1.X1": "Some(PageShape { page: 0, shape: 3 })",
+      "PinX": "Some(MasterShape { master: 2, shape: 5 })",
+      "Width": "Some(PageShape { page: 0, shape: 3 })"
+    },
+    "reply": {
+      "warning_count": 0,
+      "warnings": []
+    },
+    "unsaved": false
+  },
+  {
+    "command": "shape.move",
+    "internal_net": {
+      "cell_edit": 10,
+      "changed_sheets": 2,
+      "connector_geometry": 1,
+      "geometry": 1,
+      "modified": 2,
+      "outside_direct": 1,
+      "stored": 10
+    },
+    "journal": 13,
+    "label": "back",
+    "providers": {
+      "Geometry1.X1": "Some(PageShape { page: 0, shape: 3 })",
+      "PinX": "Some(MasterShape { master: 2, shape: 5 })",
+      "Width": "Some(PageShape { page: 0, shape: 3 })"
+    },
+    "reply": {},
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 5,
+      "Edges": 678,
+      "InheritedKept": 3,
+      "InheritedProbes": 33,
+      "LocalAffected": 11,
+      "LocalProbes": 216,
+      "PlainCandidates": 1,
+      "Publications": 1
+    }
+  },
+  {
+    "effective_x1": "0",
+    "label": "back",
+    "local_x1": {
+      "e": null,
+      "f": null,
+      "u": null,
+      "v": "0"
+    }
+  },
+  {
+    "command": "file.save",
+    "journal": 14,
+    "label": "back",
+    "providers": {
+      "Geometry1.X1": "Some(PageShape { page: 0, shape: 3 })",
+      "PinX": "Some(MasterShape { master: 2, shape: 5 })",
+      "Width": "Some(PageShape { page: 0, shape: 3 })"
+    },
+    "reply": {
+      "warning_count": 0,
+      "warnings": []
+    },
+    "unsaved": false
+  },
+  {
+    "command": "shape.draw.rect",
+    "internal_net": {
+      "cell_add": 25,
+      "cell_edit": 1,
+      "changed_sheets": 9,
+      "created": 1,
+      "modified": 1,
+      "outside_direct": 1,
+      "relationships": 1,
+      "stored": 1
+    },
+    "journal": 1,
+    "label": "block",
+    "reply": {
+      "id": 1
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 878,
+      "Edges": 339,
+      "LocalAffected": 188,
+      "LocalProbes": 188,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "master.new_from_shape",
+    "internal_net": {
+      "cell_add": 41,
+      "changed_sheets": 2,
+      "created": 1,
+      "relationships": 1
+    },
+    "journal": 2,
+    "label": "new master",
+    "reply": {
+      "master": 3
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 41,
+      "Edges": 358,
+      "LocalAffected": 12,
+      "LocalProbes": 200,
+      "PlainCandidates": 1,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "master.drop",
+    "internal_net": {
+      "cell_add": 2,
+      "changed_sheets": 1,
+      "created": 1,
+      "relationships": 1
+    },
+    "journal": 3,
+    "label": "placement",
+    "reply": {
+      "id": 2,
+      "master": 3
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 2,
+      "Edges": 401,
+      "InheritedProbes": 23,
+      "LocalProbes": 200,
+      "PlainCandidates": 1,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "master.drop",
+    "internal_net": {
+      "cell_add": 2,
+      "changed_sheets": 1,
+      "created": 1
+    },
+    "journal": 4,
+    "label": "placement",
+    "providers": {
+      "Geometry1.X1": "Some(MasterShape { master: 3, shape: 5 })",
+      "PinX": "Some(PageShape { page: 0, shape: 3 })",
+      "Width": "Some(MasterShape { master: 3, shape: 5 })"
+    },
+    "reply": {
+      "id": 3,
+      "master": 3
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 2,
+      "Edges": 457,
+      "InheritedKept": 23,
+      "InheritedProbes": 46,
+      "LocalProbes": 200,
+      "PlainCandidates": 1,
+      "PositionPairs": 1,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "master.drop",
+    "internal_net": {
+      "cell_add": 2,
+      "changed_sheets": 1,
+      "created": 1
+    },
+    "journal": 5,
+    "label": "placement",
+    "providers": {
+      "Geometry1.X1": "Some(MasterShape { master: 3, shape: 5 })",
+      "PinX": "Some(PageShape { page: 0, shape: 3 })",
+      "Width": "Some(MasterShape { master: 3, shape: 5 })"
+    },
+    "reply": {
+      "id": 4,
+      "master": 3
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 2,
+      "Edges": 513,
+      "InheritedKept": 46,
+      "InheritedProbes": 69,
+      "LocalProbes": 200,
+      "PlainCandidates": 1,
+      "PositionPairs": 2,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "master.drop",
+    "internal_net": {
+      "cell_add": 2,
+      "changed_sheets": 1,
+      "created": 1
+    },
+    "journal": 6,
+    "label": "placement",
+    "providers": {
+      "Geometry1.X1": "Some(MasterShape { master: 3, shape: 5 })",
+      "PinX": "Some(PageShape { page: 0, shape: 3 })",
+      "Width": "Some(MasterShape { master: 3, shape: 5 })"
+    },
+    "reply": {
+      "id": 5,
+      "master": 3
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 2,
+      "Edges": 569,
+      "InheritedKept": 69,
+      "InheritedProbes": 92,
+      "LocalProbes": 200,
+      "PlainCandidates": 1,
+      "PositionPairs": 3,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "master.drop",
+    "internal_net": {
+      "cell_add": 2,
+      "changed_sheets": 1,
+      "created": 1
+    },
+    "journal": 7,
+    "label": "placement",
+    "providers": {
+      "Geometry1.X1": "Some(MasterShape { master: 3, shape: 5 })",
+      "PinX": "Some(PageShape { page: 0, shape: 3 })",
+      "Width": "Some(MasterShape { master: 3, shape: 5 })"
+    },
+    "reply": {
+      "id": 6,
+      "master": 3
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 2,
+      "Edges": 625,
+      "InheritedKept": 92,
+      "InheritedProbes": 115,
+      "LocalProbes": 200,
+      "PlainCandidates": 1,
+      "PositionPairs": 4,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "master.drop",
+    "internal_net": {
+      "cell_add": 2,
+      "changed_sheets": 1,
+      "created": 1
+    },
+    "journal": 8,
+    "label": "placement",
+    "providers": {
+      "Geometry1.X1": "Some(MasterShape { master: 3, shape: 5 })",
+      "PinX": "Some(PageShape { page: 0, shape: 3 })",
+      "Width": "Some(MasterShape { master: 3, shape: 5 })"
+    },
+    "reply": {
+      "id": 7,
+      "master": 3
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 2,
+      "Edges": 681,
+      "InheritedKept": 115,
+      "InheritedProbes": 138,
+      "LocalProbes": 200,
+      "PlainCandidates": 1,
+      "PositionPairs": 5,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "master.drop",
+    "internal_net": {
+      "cell_add": 2,
+      "changed_sheets": 1,
+      "created": 1
+    },
+    "journal": 9,
+    "label": "placement",
+    "providers": {
+      "Geometry1.X1": "Some(MasterShape { master: 3, shape: 5 })",
+      "PinX": "Some(PageShape { page: 0, shape: 3 })",
+      "Width": "Some(MasterShape { master: 3, shape: 5 })"
+    },
+    "reply": {
+      "id": 8,
+      "master": 3
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 2,
+      "Edges": 737,
+      "InheritedKept": 138,
+      "InheritedProbes": 161,
+      "LocalProbes": 200,
+      "PlainCandidates": 1,
+      "PositionPairs": 6,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "master.drop",
+    "internal_net": {
+      "cell_add": 2,
+      "changed_sheets": 1,
+      "created": 1
+    },
+    "journal": 10,
+    "label": "placement",
+    "providers": {
+      "Geometry1.X1": "Some(MasterShape { master: 3, shape: 5 })",
+      "PinX": "Some(PageShape { page: 0, shape: 3 })",
+      "Width": "Some(MasterShape { master: 3, shape: 5 })"
+    },
+    "reply": {
+      "id": 9,
+      "master": 3
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 2,
+      "Edges": 793,
+      "InheritedKept": 161,
+      "InheritedProbes": 184,
+      "LocalProbes": 200,
+      "PlainCandidates": 1,
+      "PositionPairs": 7,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "shape.resize",
+    "internal_net": {
+      "cell_add": 8,
+      "changed_sheets": 1,
+      "geometry": 1,
+      "modified": 1,
+      "override_add": 8
+    },
+    "journal": 11,
+    "label": "resize",
+    "providers": {
+      "Geometry1.X1": "Some(MasterShape { master: 3, shape: 5 })",
+      "PinX": "Some(PageShape { page: 0, shape: 3 })",
+      "Width": "Some(PageShape { page: 0, shape: 3 })"
+    },
+    "reply": {},
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 2,
+      "Edges": 799,
+      "InheritedKept": 161,
+      "InheritedProbes": 182,
+      "LocalAffected": 6,
+      "LocalProbes": 206,
+      "PlainCandidates": 1,
+      "PositionPairs": 7,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "shape.resize",
+    "internal_net": {
+      "cell_drop": 6,
+      "cell_edit": 2,
+      "changed_sheets": 1,
+      "geometry": 1,
+      "modified": 1,
+      "override_drop": 6,
+      "stored": 2
+    },
+    "journal": 12,
+    "label": "inherit",
+    "providers": {
+      "Geometry1.X1": "Some(MasterShape { master: 3, shape: 5 })",
+      "PinX": "Some(PageShape { page: 0, shape: 3 })",
+      "Width": "Some(PageShape { page: 0, shape: 3 })"
+    },
+    "reply": {},
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 2,
+      "Edges": 797,
+      "InheritedKept": 161,
+      "InheritedProbes": 182,
+      "LocalProbes": 200,
+      "PlainCandidates": 1,
+      "PositionPairs": 7,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "file.save",
+    "journal": 13,
+    "label": "instances",
+    "reply": {
+      "warning_count": 0,
+      "warnings": []
+    },
+    "unsaved": false
+  },
+  {
+    "command": "shape.draw.rect",
+    "internal_net": {
+      "cell_add": 25,
+      "cell_edit": 1,
+      "changed_sheets": 9,
+      "created": 1,
+      "modified": 2,
+      "outside_direct": 1,
+      "relationships": 1,
+      "stored": 1,
+      "text": 1
+    },
+    "journal": 1,
+    "label": "endpoint",
+    "reply": {
+      "id": 1
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 2,
+      "ChangedKeys": 878,
+      "Edges": 709,
+      "LocalAffected": 200,
+      "LocalProbes": 376,
+      "Publications": 2
+    }
+  },
+  {
+    "command": "shape.draw.rect",
+    "internal_net": {
+      "cell_add": 25,
+      "changed_sheets": 1,
+      "created": 1,
+      "modified": 1,
+      "text": 1
+    },
+    "journal": 2,
+    "label": "endpoint",
+    "reply": {
+      "id": 2
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 2,
+      "ChangedKeys": 25,
+      "Edges": 745,
+      "LocalAffected": 24,
+      "LocalProbes": 400,
+      "PlainCandidates": 2,
+      "Publications": 2
+    }
+  },
+  {
+    "command": "shape.connection.add",
+    "internal_net": {
+      "cell_add": 7,
+      "changed_sheets": 1,
+      "modified": 1
+    },
+    "journal": 3,
+    "label": "port",
+    "reply": {
+      "cell": "Connections.X1"
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 7,
+      "Edges": 362,
+      "LocalAffected": 14,
+      "LocalProbes": 202,
+      "PlainCandidates": 1,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "shape.draw.line",
+    "internal_net": {
+      "cell_add": 28,
+      "changed_sheets": 1,
+      "created": 1
+    },
+    "journal": 4,
+    "label": "link",
+    "reply": {
+      "id": 3
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 28,
+      "Edges": 404,
+      "LocalAffected": 9,
+      "LocalProbes": 211,
+      "PlainCandidates": 1,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "connect.static",
+    "internal_net": {
+      "cell_add": 2,
+      "cell_edit": 8,
+      "changed_sheets": 2,
+      "connection_lists": 1,
+      "connector_geometry": 1,
+      "formula": 2,
+      "geometry": 1,
+      "modified": 2,
+      "stored": 8
+    },
+    "journal": 5,
+    "label": "begin",
+    "reply": {
+      "id": 3
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 4,
+      "Edges": 466,
+      "LocalAffected": 11,
+      "LocalProbes": 214,
+      "PlainCandidates": 1,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "connect.dynamic",
+    "internal_net": {
+      "cell_add": 3,
+      "cell_edit": 8,
+      "changed_sheets": 2,
+      "connection_lists": 1,
+      "connector_geometry": 1,
+      "formula": 2,
+      "geometry": 1,
+      "modified": 2,
+      "stored": 8
+    },
+    "journal": 6,
+    "label": "end",
+    "reply": {
+      "id": 3
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 5,
+      "Edges": 498,
+      "LocalAffected": 10,
+      "LocalProbes": 217,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "sheet.set",
+    "error": "#DIV/0!",
+    "label": "invalid endpoint",
+    "rollback": true,
+    "work": {
+      "Attempts": 1,
+      "Edges": 9686,
+      "RecoveryScans": 1
+    }
+  },
+  {
+    "command": "sheet.get",
+    "journal": 6,
+    "label": "endpoint read",
+    "reply": {
+      "cached": "0.5",
+      "formula": "Height*0.5",
+      "name": "Connections.Y1",
+      "units": null,
+      "value": "0.5"
+    },
+    "unsaved": true
+  },
+  {
+    "command": "sheet.section.add",
+    "internal_net": {
+      "changed_sheets": 1,
+      "modified": 1
+    },
+    "journal": 7,
+    "label": "user section",
+    "reply": {},
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "Edges": 497,
+      "LocalAffected": 27,
+      "LocalProbes": 217,
+      "PlainCandidates": 1,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "sheet.row.add",
+    "internal_net": {
+      "cell_add": 2,
+      "changed_sheets": 1,
+      "modified": 1
+    },
+    "journal": 8,
+    "label": "user row",
+    "reply": {
+      "index": 0
+    },
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 2,
+      "Edges": 497,
+      "LocalAffected": 27,
+      "LocalProbes": 217,
+      "PlainCandidates": 1,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "sheet.set",
+    "internal_net": {
+      "cell_edit": 1,
+      "changed_sheets": 1,
+      "formula": 1,
+      "modified": 1,
+      "stored": 1
+    },
+    "journal": 9,
+    "label": "stored warning",
+    "reply": {},
+    "unsaved": true,
+    "work": {
+      "Attempts": 1,
+      "ChangedKeys": 1,
+      "Edges": 497,
+      "LocalAffected": 1,
+      "LocalProbes": 218,
+      "PlainCandidates": 1,
+      "Publications": 1
+    }
+  },
+  {
+    "command": "file.save",
+    "journal": 10,
+    "label": "warning",
+    "reply": {
+      "warning_count": 1,
+      "warnings": [
+        "page 0 shape 1 User.Warning: #DIV/0!; used the value saved in the file"
+      ]
+    },
+    "unsaved": false
+  }
+]
