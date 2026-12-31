@@ -161,6 +161,101 @@ fn text_runs_properties_hyperlinks_and_formatting() {
     assert_eq!(run(&mut s, "sheet.get", json!({"id":1,"name":"Hyperlink.Reference.Address"}))["value"], "https://example.org/diagram");
 }
 
+#[test]
+fn data_set_resolves_inherited_type_and_format_before_one_undoable_edit() {
+    let mut s = Session::new();
+    run(&mut s, "shape.draw.rect", json!({"x":1,"y":1,"width":2,"height":1}));
+    run(&mut s, "shape.data.define", json!({"id":1,"name":"Choice","type":4,"format":"A;B"}));
+    run(&mut s, "sheet.set", json!({"id":1,"name":"Prop.Choice.Type","formula":"IF(Width>1,4,1)"}));
+    let master = run(&mut s, "master.new_from_shape", json!({"id":1,"name":"Options"}))["master"].clone();
+    let id = run(&mut s, "master.drop", json!({"master":master,"x":3,"y":3}))["id"].clone();
+    let before = s.document().clone();
+    run(&mut s, "shape.data.set", json!({"id":id,"name":"cHoIcE","value":"C"}));
+    let after = s.document().clone();
+    for (shape, name, value) in
+        [(id.clone(), "Prop.Choice", "C"), (id.clone(), "Prop.Choice.Format", "A;B;C"), (json!(1), "Prop.Choice.Format", "A;B")]
+    {
+        assert_eq!(run(&mut s, "sheet.get", json!({"id":shape,"name":name}))["value"], value);
+    }
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(s.document(), &before);
+    run(&mut s, "edit.redo", json!({}));
+    assert_eq!(s.document(), &after);
+    run(&mut s, "shape.resize", json!({"id":id,"width":0.5,"height":1}));
+    let before = s.document().clone();
+    let error = s.execute("shape.data.set", &json!({"id":id,"name":"Choice","value":"D"})).unwrap_err();
+    assert!(error.to_string().contains("value is not in the fixed list"), "{error}");
+    assert_eq!(s.document(), &before);
+}
+
+#[test]
+fn data_set_preserves_first_error_and_state() {
+    let mut s = Session::new();
+    run(&mut s, "shape.draw.rect", json!({"x":1,"y":1,"width":2,"height":1}));
+    run(&mut s, "shape.data.define", json!({"id":1,"name":"Flag","type":3}));
+    let before = s.document().clone();
+    let selection = s.selection().clone();
+    let journal = s.journal().len();
+    for (p, expected) in [
+        (json!({"page":2,"id":2,"name":"?","value":42}), "page ordinal does not exist"),
+        (json!({"id":2,"name":"?","value":42}), "shape not found"),
+        (json!({"id":1,"name":"?","value":42}), "invalid universal row name"),
+        (json!({"id":1,"name":"Absent","value":42}), "cell does not exist"),
+        (json!({"id":1,"name":"Flag","value":42}), "property requires boolean"),
+    ] {
+        let error = s.execute("shape.data.set", &p).unwrap_err();
+        assert!(error.to_string().contains(expected), "{p}: {error}");
+        assert_eq!(s.document(), &before);
+        assert_eq!(s.selection(), &selection);
+        assert_eq!(s.journal().len(), journal);
+    }
+}
+
+#[test]
+fn data_set_uses_the_current_type_and_rejects_invalid_type_formulas() {
+    let mut s = Session::new();
+    run(&mut s, "shape.draw.rect", json!({"x":1,"y":1,"width":2,"height":1}));
+    for (kind, value) in [json!("A"), json!("B"), json!(3), json!(true), json!("C"), json!(45000), json!(5), json!(7)].into_iter().enumerate() {
+        let name = format!("Row_{kind}");
+        run(&mut s, "shape.data.define", json!({"id":1,"name":name,"type":kind,"format":"A;B"}));
+        run(&mut s, "shape.data.set", json!({"id":1,"name":name,"value":value}));
+        let read = run(&mut s, "sheet.get", json!({"id":1,"name":format!("Prop.{name}")}));
+        assert_eq!(read["cached"], ["A", "B", "3", "1", "C", "45000", "5", "7"][kind], "{read}");
+    }
+    for formula in ["-1", "1.5", "8"] {
+        run(&mut s, "sheet.set", json!({"id":1,"name":"Prop.Row_2.Type","formula":formula}));
+        let before = s.document().clone();
+        let error = s.execute("shape.data.set", &json!({"id":1,"name":"Row_2","value":false})).unwrap_err();
+        assert_eq!(error.to_string(), "invalid property type");
+        assert_eq!(s.document(), &before);
+    }
+}
+
+#[test]
+fn data_set_limits_and_batch_failure_do_not_install_partial_rows() {
+    let mut s = Session::new();
+    run(&mut s, "shape.draw.rect", json!({"x":1,"y":1,"width":2,"height":1}));
+    run(&mut s, "shape.data.define", json!({"id":1,"name":"Options","type":4,"format":"A"}));
+    run(&mut s, "shape.data.define", json!({"id":1,"name":"Count","type":2}));
+    let before = s.document().clone();
+    let batch = json!({"commands":[
+        {"command":"shape.data.set","params":{"id":1,"name":"Options","value":"B"}},
+        {"command":"shape.data.set","params":{"id":1,"name":"Count","value":"invalid"}}
+    ]});
+    let err = s.execute("engine.batch", &batch).unwrap_err();
+    assert!(err.to_string().contains("property requires numeric internal units"), "{err}");
+    assert_eq!(s.document(), &before);
+    for (len, message) in [(65535, "list format limit"), (65537, "property requires a bounded string")] {
+        let err = s.execute("shape.data.set", &json!({"id":1,"name":"Options","value":"x".repeat(len)})).unwrap_err();
+        assert!(err.to_string().contains(message), "{err}");
+        assert_eq!(s.document(), &before);
+    }
+    run(&mut s, "shape.data.set", json!({"id":1,"name":"Options","value":"x".repeat(65534)}));
+    let format = run(&mut s, "sheet.get", json!({"id":1,"name":"Prop.Options.Format"}));
+    assert_eq!(format["value"].as_str().unwrap().len(), 65536);
+    assert_eq!(format["cached"], format["value"]);
+}
+
 fn world(s: &Session, id: u32) -> misterdiagram_geom::Affine {
     let mut e = Evaluator::new(s.document()).unwrap();
     e.shape_to_page(Scope::PageShape { page: 0, shape: id }).unwrap()

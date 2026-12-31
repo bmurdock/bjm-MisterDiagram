@@ -105,6 +105,10 @@ pub(crate) fn evaluated(doc: &Document, scope: Scope, name: &str) -> Result<f64>
     }
 }
 pub(crate) fn shape_scope(s: &Session, p: &Value) -> Result<(usize, u32, Scope)> {
+    let (index, id, scope, _) = shape_scope_with_evaluator(s, p)?;
+    Ok((index, id, scope))
+}
+pub(crate) fn shape_scope_with_evaluator<'a>(s: &'a Session, p: &Value) -> Result<(usize, u32, Scope, Evaluator<'a>)> {
     let index = page_index(s, p)?;
     let id = uint(p, "id")?;
     let page = s.document.pages.get(index).ok_or_else(|| operation("page not found"))?;
@@ -113,5 +117,5 @@ pub(crate) fn shape_scope(s: &Session, p: &Value) -> Result<(usize, u32, Scope)>
     if e.shape(scope).is_none() {
         return Err(operation("shape not found"));
     }
-    Ok((index, id, scope))
+    Ok((index, id, scope, e))
 }

@@ -991,6 +991,9 @@ rollback and 32 undo snapshots. Final measured peak RSS is 611,844,096 bytes
 shapes-377 keeps its per-invocation growth because every invocation reopens,
 evaluates and writes the whole growing file. #39 stays open.
 
+[Experiment 2A](issue-39-evaluator-reuse.md) compares one evaluator with the original Shape Data assignment path
+on upstream `9c9a8af`. The acceptance measurements and targets above remain in place.
+
 ### M5.21 conservative routing scope
 
 Strict publication records a weak identity for its validated predecessor. Proven

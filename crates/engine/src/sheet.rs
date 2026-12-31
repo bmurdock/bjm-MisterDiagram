@@ -63,6 +63,9 @@ const TEXT_TRANSFORM: &[(&str, &str)] = &[
 
 pub(crate) fn address(doc: &Document, scope: Scope, name: &str) -> Result<Address> {
     let e = Evaluator::new(doc).map_err(operation)?;
+    address_in(&e, scope, name)
+}
+pub(crate) fn address_in(e: &Evaluator<'_>, scope: Scope, name: &str) -> Result<Address> {
     if matches!(scope, Scope::PageShape { .. }) && e.shape(scope).is_none() {
         return Err(operation("shape not found"));
     }

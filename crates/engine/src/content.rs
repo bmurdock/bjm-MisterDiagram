@@ -88,12 +88,13 @@ pub(crate) fn define(s: &mut Session, p: &Value) -> Result<Value> {
 }
 /// https://learn.microsoft.com/en-us/office/client-developer/visio/value-cell-shape-data-section
 pub(crate) fn set_data(s: &mut Session, p: &Value) -> Result<Value> {
-    let (_, _, scope) = shape_scope(s, p)?;
+    // Scope and address resolution read immutable source cells. Only Type and Format
+    // evaluate formulas, in that order, against the same pre-edit document.
+    let (_, _, scope, mut e) = shape_scope_with_evaluator(s, p)?;
     let name = row_name(p)?;
     let value = p.get("value").ok_or_else(|| operation("missing value"))?;
     let cell_name = format!("Prop.{name}");
-    let mut value_address = crate::sheet::address(&s.document, scope, &cell_name)?;
-    let mut e = misterdiagram_vsdx::evaluate::Evaluator::new(&s.document).map_err(operation)?;
+    let mut value_address = crate::sheet::address_in(&e, scope, &cell_name)?;
     let kind = e.evaluate(scope, &format!("{cell_name}.Type")).numeric().map_err(operation)?;
     if !(0. ..=7.).contains(&kind) || kind.fract() != 0. {
         return Err(operation("invalid property type"));
@@ -113,7 +114,7 @@ pub(crate) fn set_data(s: &mut Session, p: &Value) -> Result<Value> {
                     if old.len().saturating_add(value.len()).saturating_add(1) > 65536 {
                         return Err(operation("list format limit"));
                     }
-                    let mut address = crate::sheet::address(&s.document, scope, &format_name)?;
+                    let mut address = crate::sheet::address_in(&e, scope, &format_name)?;
                     address.cell = property_string("Format", &if old.is_empty() { value.into() } else { format!("{old};{value}") });
                     format_change = Some(address);
                 }
@@ -126,6 +127,7 @@ pub(crate) fn set_data(s: &mut Session, p: &Value) -> Result<Value> {
             cell("Value", &n.to_string(), None)
         }
     };
+    drop(e);
     value_address.cell = new;
     s.edit_document(|doc, _| {
         let sheet = crate::sheet::sheet_mut(doc, scope)?;
