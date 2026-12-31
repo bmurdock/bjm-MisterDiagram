@@ -3,6 +3,9 @@
 These contributor-original workloads measure issue #39. They are not CI timing
 oracles. They contain no customer names, site names or vendor artwork.
 
+[Experiment 2B](inheritance/README.md) compares the original index, sorted entries and shared inherited providers.
+See the [measurements and decision](../../docs/issue-39-inheritance.md).
+
 Brief 28 adds `python3 tools/bench/large.py OUTPUT`:
 
 - `san-large`: two invented fabrics, 312 top-level shapes and 68 group children

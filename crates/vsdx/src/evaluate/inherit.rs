@@ -1,4 +1,6 @@
 //! Effective ShapeSheets retain borrowed source cells and explicit formula provenance.
+pub(super) mod index;
+
 use super::construction::{Bound, INHERIT_STAGE};
 use super::{BuildError, Cell, Error, Evaluator, Key, MAX_CELLS, MAX_SCOPES, NamedCell, Row, Scope, Section};
 use std::{
@@ -9,10 +11,9 @@ use std::{
 
 #[derive(Default)]
 pub(super) struct Inheritance<'a> {
-    local_cells: BTreeMap<Key, &'a Cell>,
+    pub(super) local_cells: BTreeMap<Key, &'a Cell>,
     defaults: RefCell<BTreeMap<(Scope, Option<Category>), bool>>,
     enabled_styles: BTreeMap<(Scope, Category), bool>,
-    origins: BTreeMap<Key, Scope>,
     errors: BTreeMap<Scope, Error>,
     pub(super) masters: BTreeMap<Scope, Scope>,
     instances: BTreeMap<Scope, (Scope, u32)>,
@@ -37,6 +38,7 @@ struct Entry<'a> {
 }
 #[derive(Clone, Default)]
 struct Effective<'a> {
+    base: index::Base<'a>,
     cells: BTreeMap<Rc<str>, Entry<'a>>,
     geometry: BTreeMap<u32, BTreeMap<u32, GeometryRow<'a>>>,
     named_rows: BTreeMap<(Rc<str>, u32), Vec<NamedRow>>,
@@ -57,8 +59,9 @@ impl ConstructionBudget {
         let cells_bound = Bound::new("effective cell budget", cell_cap, "cells", INHERIT_STAGE).scopes(scopes);
         let names_bound = Bound::new("effective-name byte cap", MAX_EFFECTIVE_NAME_BYTES, "bytes", INHERIT_STAGE).scopes(scopes);
         let row_count = sheet.named_rows.values().try_fold(0usize, |n, rows| cells_bound.add(n, rows.len()))?;
-        let cells = cells_bound.add(cells_bound.add(self.cells, sheet.cells.len())?, row_count)?;
-        let bytes = sheet.cells.values().try_fold(self.name_bytes, |total, entry| names_bound.add(total, entry.named.name.len()))?;
+        let cell_count = if sheet.base.is_some() { sheet.ordered().count() } else { sheet.cells.len() };
+        let cells = cells_bound.add(cells_bound.add(self.cells, cell_count)?, row_count)?;
+        let bytes = sheet.ordered().try_fold(self.name_bytes, |total, entry| names_bound.add(total, entry.named.name.len()))?;
         let bytes = sheet.named_rows.values().flatten().try_fold(bytes, |total, row| names_bound.add(total, row.name.len()))?;
         let bytes = sheet.named_rows.keys().try_fold(bytes, |total, (section, _)| names_bound.add(total, section.len()))?;
         cells_bound.check(cells)?;
@@ -154,30 +157,24 @@ impl<'a> Evaluator<'a> {
     /// https://learn.microsoft.com/en-us/openspecs/sharepoint_protocols/ms-vsdx/59214758-549c-4f99-a4de-de2bf5fb08d3
     /// https://learn.microsoft.com/en-us/openspecs/sharepoint_protocols/ms-vsdx/64509af3-e393-4ac1-9474-949c50d4b06f
     pub(super) fn install_inheritance(&mut self) -> Result<(), BuildError> {
-        self.inheritance.local_cells = self.cells.clone();
         self.master_links()?;
-        let local_names = std::mem::take(&mut self.names);
-        let mut resolved = BTreeMap::new();
+        let local_names = std::mem::take(&mut self.local_names);
+        let mut resolved = index::Resolution::default();
         let mut visiting = BTreeSet::new();
         let scopes: Vec<_> = self.sheets.keys().copied().collect();
         let mut count = ConstructionBudget::default();
         for scope in &scopes {
             self.effective(*scope, &local_names, &mut resolved, &mut visiting, &mut count, 0)?;
         }
-        self.indexing_effective = true;
-        self.cells.clear();
-        self.names.clear();
         self.indexed_name_bytes = 0;
         for scope in scopes {
-            let Some(effective) = resolved.remove(&scope) else { continue };
+            let Some(effective) = resolved.sheets.remove(&scope) else { continue };
             let effective = Rc::unwrap_or_clone(effective);
-            let mut names = Vec::new();
-            for entry in effective.cells.into_values() {
-                let n = entry.named;
-                self.add_cell(scope, n.name.clone(), n.cell, n.section, n.row, &mut names)?;
-                self.inheritance.origins.insert(Key { scope, name: n.name.to_ascii_lowercase() }, entry.origin);
+            // Preserve the original final-index checks, order and logical charges.
+            for entry in effective.ordered() {
+                self.cells.len = self.charge_index(&entry.named.name, self.cells.len(), "indexing effective cells")?;
             }
-            self.names.insert(scope, names);
+            self.cells.insert(scope, effective.base, effective.cells);
             for ((section, index), rows) in effective.named_rows {
                 let used: BTreeSet<u32> = rows.iter().filter_map(|row| row.index).collect();
                 let mut next = 0u32;
@@ -272,12 +269,12 @@ impl<'a> Evaluator<'a> {
         &mut self,
         scope: Scope,
         locals: &BTreeMap<Scope, Vec<NamedCell<'a>>>,
-        memo: &mut BTreeMap<Scope, Rc<Effective<'a>>>,
+        memo: &mut index::Resolution<'a>,
         visiting: &mut BTreeSet<Scope>,
         count: &mut ConstructionBudget,
         depth: usize,
     ) -> Result<Rc<Effective<'a>>, BuildError> {
-        if let Some(sheet) = memo.get(&scope) {
+        if let Some(sheet) = memo.sheets.get(&scope) {
             return Ok(sheet.clone());
         }
         Bound::new("inheritance depth cap", 128, "levels", INHERIT_STAGE).scopes(self.sheets.len()).check(depth)?;
@@ -308,7 +305,12 @@ impl<'a> Evaluator<'a> {
                 .entry("embellishmentindex".into())
                 .or_insert_with(|| Entry { named: Rc::new(NamedCell { name: cell.name.clone(), cell, section: None, row: None }), origin: scope });
         }
+        let group = self.provider_group(scope);
+        effective.base = group.and_then(|key| memo.styles(key));
         for cat in [Category::Line, Category::Fill, Category::Text] {
+            if effective.base.is_some() {
+                break;
+            }
             if let Some(style) = self.style_link(scope, cat) {
                 let parent = Scope::Style(style);
                 let style_sheet = self.effective(parent, locals, memo, visiting, count, depth + 1)?;
@@ -424,15 +426,27 @@ impl<'a> Evaluator<'a> {
                 }
             }
         }
+        if let Some(key) = group
+            && !self.inheritance.errors.contains_key(&scope)
+        {
+            memo.share(key, &mut effective);
+        }
         if let Some(names) = locals.get(&scope) {
             for named in names {
                 let key: Rc<str> = named.name.to_ascii_lowercase().into();
-                if named.cell.formula.is_none() && named.cell.value.is_none() && named.cell.error.is_none() && effective.cells.contains_key(&key) {
+                if named.cell.formula.is_none()
+                    && named.cell.value.is_none()
+                    && named.cell.error.is_none()
+                    && (effective.cells.contains_key(&key) || effective.has_base_key(&key))
+                {
                     // A units-only override contributes no formula or value to replace its provider.
                     // https://learn.microsoft.com/en-us/openspecs/sharepoint_protocols/ms-vsdx/74428617-9833-4d73-aa7f-f3a6f043a12d
                     continue;
                 }
                 if named.cell.formula.as_deref() == Some("Inh") {
+                    if effective.has_base_key(&key) {
+                        continue;
+                    }
                     if let std::collections::btree_map::Entry::Vacant(slot) = effective.cells.entry(key) {
                         // A page sheet keeps the value stored beside F="Inh": the native result is
                         // that value and dependents recalculate with it, not with the default formula.
@@ -466,7 +480,7 @@ impl<'a> Evaluator<'a> {
         }
         visiting.remove(&scope);
         let effective = Rc::new(effective);
-        memo.insert(scope, effective.clone());
+        memo.sheets.insert(scope, effective.clone());
         Ok(effective)
     }
     /// Tombstones also suppress lazy defaults, including inherited tombstones.
@@ -579,7 +593,7 @@ impl<'a> Evaluator<'a> {
     }
     pub(crate) fn formula_origin(&self, scope: Scope, name: &str) -> Option<Scope> {
         let key = self.canonical_key(scope, name)?;
-        self.inheritance.origins.get(&key).copied()
+        self.cells.origin(&key)
     }
     pub(super) fn local_inh_cell(&self, scope: Scope, name: &str) -> Option<&'a Cell> {
         let key = self.canonical_key(scope, name)?;

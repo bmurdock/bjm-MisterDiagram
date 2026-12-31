@@ -92,8 +92,8 @@ pub struct Evaluator<'a> {
     shapes: BTreeMap<Scope, &'a Shape>,
     shape_order: Vec<Scope>,
     parents: BTreeMap<Scope, Scope>,
-    cells: BTreeMap<Key, &'a Cell>,
-    names: BTreeMap<Scope, Vec<NamedCell<'a>>>,
+    cells: inherit::index::Index<'a>,
+    local_names: BTreeMap<Scope, Vec<NamedCell<'a>>>,
     values: BTreeMap<Key, CachedValue>,
     active: BTreeSet<Key>,
     resolving_cycle: bool,
@@ -103,7 +103,6 @@ pub struct Evaluator<'a> {
     indexed_name_bytes: usize,
     effective_cell_cap: usize,
     indexed_cell_cap: usize,
-    indexing_effective: bool,
     palette: BTreeMap<u32, [u8; 3]>,
     fonts: BTreeMap<u32, String>,
     overrides: BTreeMap<Key, String>,
@@ -186,8 +185,8 @@ impl<'a> Evaluator<'a> {
             shapes: BTreeMap::new(),
             shape_order: Vec::new(),
             parents: BTreeMap::new(),
-            cells: BTreeMap::new(),
-            names: BTreeMap::new(),
+            cells: Default::default(),
+            local_names: BTreeMap::new(),
             values: BTreeMap::new(),
             active: BTreeSet::new(),
             resolving_cycle: false,
@@ -197,7 +196,6 @@ impl<'a> Evaluator<'a> {
             indexed_name_bytes: 0,
             effective_cell_cap,
             indexed_cell_cap,
-            indexing_effective: false,
             overrides: BTreeMap::new(),
             override_bytes: 0,
             arguments: Vec::new(),
@@ -637,19 +635,17 @@ impl<'a> Evaluator<'a> {
                 }
             }
         }
-        self.names.insert(scope, names);
+        self.local_names.insert(scope, names);
         Ok(())
     }
-    fn index_cell(&mut self, scope: Scope, name: String, cell: &'a Cell) -> Result<(), BuildError> {
-        let stage = if self.indexing_effective { "indexing effective cells" } else { SOURCE_STAGE };
-        Bound::new("indexed cell cap", self.indexed_cell_cap, "cells", stage).scopes(self.sheets.len()).next(self.cells.len())?;
+    fn charge_index(&mut self, name: &str, count: usize, stage: &'static str) -> Result<usize, BuildError> {
+        let cells = Bound::new("indexed cell cap", self.indexed_cell_cap, "cells", stage).scopes(self.sheets.len());
+        cells.next(count)?;
         Bound::new("cell name byte cap", 65536, "bytes", stage).check(name.len())?;
         let names = Bound::new("indexed-name byte cap", 64 * 1024 * 1024, "bytes", stage).scopes(self.sheets.len());
         self.indexed_name_bytes = names.add(self.indexed_name_bytes, name.len())?;
         names.check(self.indexed_name_bytes)?;
-        let key = Key { scope, name: name.to_ascii_lowercase() };
-        self.cells.insert(key, cell);
-        Ok(())
+        cells.add(count, 1)
     }
     fn add_cell(
         &mut self,
@@ -660,7 +656,8 @@ impl<'a> Evaluator<'a> {
         row: Option<&'a Row>,
         names: &mut Vec<NamedCell<'a>>,
     ) -> Result<(), BuildError> {
-        self.index_cell(scope, name.clone(), cell)?;
+        self.charge_index(&name, self.inheritance.local_cells.len(), SOURCE_STAGE)?;
+        self.inheritance.local_cells.insert(Key { scope, name: name.to_ascii_lowercase() }, cell);
         names.push(NamedCell { name, cell, section, row });
         Ok(())
     }
@@ -677,7 +674,7 @@ impl<'a> Evaluator<'a> {
         self.shapes.get(&scope).copied()
     }
     pub fn named_cells(&self, scope: Scope) -> &[NamedCell<'a>] {
-        self.names.get(&scope).map(Vec::as_slice).unwrap_or(&[])
+        self.cells.names(scope)
     }
     /// Original source cells, including masked rows, for the cached-value oracle.
     /// Inherited entries are deliberately absent from this enumeration.
@@ -702,7 +699,7 @@ impl<'a> Evaluator<'a> {
         Ok(cells)
     }
     pub fn cell(&self, scope: Scope, name: &str) -> Option<&'a Cell> {
-        indexed_key(&self.cells, scope, name).and_then(|key| self.cells.get(&key).copied()).or_else(|| self.baseline_cell(scope, name))
+        resolve_indexed(scope, name, |key| self.cells.cell(key)).map(|(_, cell)| cell).or_else(|| self.baseline_cell(scope, name))
     }
     fn baseline_cell(&self, scope: Scope, name: &str) -> Option<&'a Cell> {
         if !self.lookup_ready {
@@ -723,9 +720,7 @@ impl<'a> Evaluator<'a> {
             .or_else(|| self.reserved_default(scope, name))
             .or_else(|| self.virtual_path(scope, name))
             .or_else(|| self.geometry_default(scope, name))?;
-        self.baseline_provider(scope, name)
-            .and_then(|p| self.cells.get(&Key { scope: p, name: name.to_ascii_lowercase() }).copied())
-            .or(Some(baseline))
+        self.baseline_provider(scope, name).and_then(|p| self.cells.cell(&Key { scope: p, name: name.to_ascii_lowercase() })).or(Some(baseline))
     }
     /// Geometry.Path is a reference-valued virtual slot; COM ResultIU is numeric zero.
     /// Presence follows effective geometry, including master inheritance and tombstones.
@@ -799,10 +794,10 @@ impl<'a> Evaluator<'a> {
     fn baseline_provider(&self, scope: Scope, name: &str) -> Option<Scope> {
         defaults::cell(scope, name)?;
         let key = |scope| Key { scope, name: name.to_ascii_lowercase() };
-        if scope != Scope::Document && self.cells.contains_key(&key(Scope::Document)) {
+        if scope != Scope::Document && self.cells.cell(&key(Scope::Document)).is_some() {
             return Some(Scope::Document);
         }
-        if !matches!(scope, Scope::Document | Scope::Style(0)) && self.cells.contains_key(&key(Scope::Style(0))) {
+        if !matches!(scope, Scope::Document | Scope::Style(0)) && self.cells.cell(&key(Scope::Style(0))).is_some() {
             return Some(Scope::Style(0));
         }
         None
@@ -1214,7 +1209,9 @@ impl<'a> Evaluator<'a> {
         if name.len() > 65536 {
             return None;
         }
-        indexed_key(&self.cells, scope, name).or_else(|| self.baseline_cell(scope, name).map(|_| Key { scope, name: name.to_ascii_lowercase() }))
+        resolve_indexed(scope, name, |key| self.cells.cell(key))
+            .map(|(key, _)| key)
+            .or_else(|| self.baseline_cell(scope, name).map(|_| Key { scope, name: name.to_ascii_lowercase() }))
     }
     /// A stored Character Themed value selects the theme result independently of its
     /// reported formula, including Inh. An explicit edit replaces that stored result.
@@ -1722,9 +1719,12 @@ pub(crate) fn connection_name(index: u32, column: &str) -> Result<String, Error>
 /// spellings of an existing cell, not additional retained cell entries.
 /// https://learn.microsoft.com/en-us/office/client-developer/visio/about-cell-references
 fn indexed_key<C: std::borrow::Borrow<Cell>>(cells: &BTreeMap<Key, C>, scope: Scope, name: &str) -> Option<Key> {
+    resolve_indexed(scope, name, |key| cells.get(key).map(C::borrow)).map(|(key, _)| key)
+}
+fn resolve_indexed<'a>(scope: Scope, name: &str, get: impl Fn(&Key) -> Option<&'a Cell>) -> Option<(Key, &'a Cell)> {
     let mut key = Key { scope, name: name.to_ascii_lowercase() };
-    if cells.contains_key(&key) {
-        return Some(key);
+    if let Some(cell) = get(&key) {
+        return Some((key, cell));
     }
     let (section, _) = key.name.split_once('.')?;
     let section = section.to_owned();
@@ -1739,14 +1739,14 @@ fn indexed_key<C: std::borrow::Borrow<Cell>>(cells: &BTreeMap<Key, C>, scope: Sc
         None
     }?;
     key.name = base.to_owned();
-    let cell = cells.get(&key)?.borrow();
+    let cell = get(&key)?;
     if formatting && key.name != format!("{section}.{}", cell.name.to_ascii_lowercase()) {
         return None;
     }
     if (matches!(section.as_str(), "user" | "prop") && cell.name != "Value") || (section == "controls" && cell.name != "X") {
         return None;
     }
-    Some(key)
+    Some((key, cell))
 }
 fn unquote(s: &str) -> String {
     let s = s.trim();
