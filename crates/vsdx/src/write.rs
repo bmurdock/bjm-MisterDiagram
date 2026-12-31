@@ -118,7 +118,7 @@ fn build_parts_with_evaluator<'a>(doc: &'a Document, evaluator: Evaluator<'a>) -
     let mut main = source(doc, &doc.main_part).cloned().unwrap_or_else(|| node("VisioDocument"));
     replace(&mut main, "DocumentSettings", doc.document_settings.clone().into_iter().collect());
     let palette = colors(doc, main.child("Colors"));
-    let face_names = fonts(doc, main.child("FaceNames"));
+    let face_names = fonts(doc, main.child("FaceNames"))?;
     replace(&mut main, "Colors", vec![palette]);
     replace(&mut main, "FaceNames", vec![face_names]);
     let mut styles = main.child("StyleSheets").cloned().unwrap_or_else(|| node("StyleSheets"));
@@ -186,8 +186,7 @@ fn build_parts_with_evaluator<'a>(doc: &'a Document, evaluator: Evaluator<'a>) -
             let mut e = old.cloned().unwrap_or_else(|| node("Page"));
             e.attributes = p.attributes.clone().into_iter().collect();
             set(&mut e, "ID", Some(p.id.to_string()));
-            set(&mut e, "Name", Some(p.name.clone()));
-            set(&mut e, "NameU", Some(p.name_u.clone()));
+            set_names(&mut e, &p.name, &p.name_u);
             let sheet = w.sheet(&p.sheet, Scope::Page(p.id), "PageSheet", old.and_then(|e| e.child("PageSheet")))?;
             replace(&mut e, "PageSheet", vec![sheet]);
             // Stencils can store a PageSheet-only entry without a PageContents part.
@@ -221,13 +220,8 @@ fn build_parts_with_evaluator<'a>(doc: &'a Document, evaluator: Evaluator<'a>) -
             let old = master_index.get(&m.id).copied();
             let mut e = old.cloned().unwrap_or_else(|| node("Master"));
             e.attributes = m.attributes.clone().into_iter().collect();
-            for (k, v) in [
-                ("ID", Some(m.id.to_string())),
-                ("Name", Some(m.name.clone())),
-                ("NameU", Some(m.name_u.clone())),
-                ("UniqueID", m.unique_id.clone()),
-                ("BaseID", m.base_id.clone()),
-            ] {
+            set_names(&mut e, &m.name, &m.name_u);
+            for (k, v) in [("ID", Some(m.id.to_string())), ("UniqueID", m.unique_id.clone()), ("BaseID", m.base_id.clone())] {
                 set(&mut e, k, v);
             }
             let sheet = w.sheet(&m.sheet, Scope::Master(m.id), "PageSheet", old.and_then(|e| e.child("PageSheet")))?;
@@ -246,6 +240,7 @@ fn build_parts_with_evaluator<'a>(doc: &'a Document, evaluator: Evaluator<'a>) -
             p.relationships = relations;
         }
     }
+    reconcile_comments(&mut parts, &main_rels, &w.source_state.removed);
     if let Some(p) = parts.get_mut(&doc.main_part) {
         p.relationships = main_rels;
     }
@@ -266,6 +261,47 @@ fn build_parts_with_evaluator<'a>(doc: &'a Document, evaluator: Evaluator<'a>) -
     written.warning_count = w.warning_count;
     Ok(written)
 }
+/// PageID is required. Without ShapeID a comment belongs to its original page.
+/// Reconcile actual deletions before the engine can reuse a page or shape ID.
+/// https://learn.microsoft.com/en-us/openspecs/sharepoint_protocols/ms-vsdx/60086b03-a61f-4e25-ac5b-943c02a66d8e
+/// https://learn.microsoft.com/en-us/office/client-developer/visio/commententry-element-commentlist_type-complextypevisio-xml
+fn reconcile_comments(parts: &mut BTreeMap<String, Part>, rels: &[Relationship], removed: &BTreeSet<Scope>) {
+    if removed.is_empty() {
+        return;
+    }
+    let targets: BTreeSet<_> =
+        rels.iter().filter(|r| !r.external && r.type_uri == crate::COMMENTS_REL).map(|r| misterdiagram_opc::norm(&r.target)).collect();
+    if targets.is_empty() {
+        return;
+    }
+    for (path, part) in parts {
+        let Some(root) = part.xml.as_mut().filter(|root| root.is_visio("Comments") && targets.contains(&misterdiagram_opc::norm(path))) else {
+            continue;
+        };
+        for node in &mut root.children {
+            let XmlNode::Element(list) = node else { continue };
+            if !list.is_visio("CommentList") {
+                continue;
+            }
+            list.children.retain_mut(|node| {
+                let XmlNode::Element(entry) = node else { return true };
+                if !entry.is_visio("CommentEntry") {
+                    return true;
+                }
+                let Some(page) = entry.attr("PageID").and_then(|s| s.trim().parse().ok()) else { return true };
+                if removed.contains(&Scope::Page(page)) {
+                    return false;
+                }
+                if let Some(shape) = entry.attr("ShapeID").and_then(|s| s.trim().parse().ok())
+                    && removed.contains(&Scope::PageShape { page, shape })
+                {
+                    entry.attributes.remove("ShapeID");
+                }
+                true
+            });
+        }
+    }
+}
 fn sheet_only(doc: &Document, p: &Page) -> bool {
     if !p.part.is_empty() || !p.shapes.is_empty() || !p.connects.is_empty() {
         return false;
@@ -274,6 +310,16 @@ fn sheet_only(doc: &Document, p: &Page) -> bool {
     source(doc, &path).is_some_and(|root| {
         root.elements().any(|e| e.is_visio("Page") && e.attr("ID").and_then(|n| n.parse::<u32>().ok()) == Some(p.id) && e.child("Rel").is_none())
     })
+}
+/// Preserve the distinction between absent and explicitly empty optional names.
+/// https://learn.microsoft.com/en-us/office/client-developer/visio/page_type-complextypevisio-xml
+/// https://learn.microsoft.com/en-us/office/client-developer/visio/master_type-complextypevisio-xml
+fn set_names(element: &mut XmlElement, name: &str, name_u: &str) {
+    for (key, value) in [("Name", name), ("NameU", name_u)] {
+        if !value.is_empty() || element.attributes.contains_key(key) {
+            element.attributes.insert(key.into(), value.into());
+        }
+    }
 }
 fn source<'a>(d: &'a Document, path: &str) -> Option<&'a XmlElement> {
     d.parts.get(path).and_then(|p| p.xml.as_ref()).map(|root| &**root)
@@ -356,27 +402,47 @@ fn colors(d: &Document, old: Option<&XmlElement>) -> XmlElement {
     replace(&mut e, "ColorEntry", entries);
     e
 }
-fn fonts(d: &Document, old: Option<&XmlElement>) -> XmlElement {
-    let mut e = old.cloned().unwrap_or_else(|| node("FaceNames"));
-    let entries = d
-        .face_names
-        .iter()
-        .map(|(id, name)| {
-            let old = old.and_then(|e| {
-                e.elements()
-                    .filter(|e| e.is_visio("FaceName"))
-                    .enumerate()
-                    .find(|(i, e)| e.attr("ID").or(e.attr("IX")).and_then(|s| s.parse::<u32>().ok()).unwrap_or(*i as u32) == *id)
-                    .map(|(_, e)| e)
-            });
-            let mut f = old.cloned().unwrap_or_else(|| node("FaceName"));
-            f.attributes.remove("ID");
-            set(&mut f, "NameU", Some(name.clone()));
-            f
-        })
-        .collect();
-    replace(&mut e, "FaceName", entries);
-    e
+/// Keep the physical order of positional faces and the metadata on explicit
+/// entries. As on import, the last occurrence of a duplicate ID owns its name.
+/// https://learn.microsoft.com/en-us/office/client-developer/visio/facename_type-complextypevisio-xml
+fn fonts(d: &Document, old: Option<&XmlElement>) -> Result<XmlElement, WriteError> {
+    let mut table = old.cloned().unwrap_or_else(|| node("FaceNames"));
+    let mut positions = BTreeMap::new();
+    let mut original = 0usize;
+    let mut kept = 0usize;
+    for mut child in std::mem::take(&mut table.children) {
+        if let XmlNode::Element(face) = &mut child
+            && face.is_visio("FaceName")
+        {
+            let id = crate::face_index(face, original).map_err(|e| error(e.to_string()))?;
+            original += 1;
+            if !d.face_names.contains_key(&id) {
+                continue;
+            }
+            if face.attr("ID").is_none() && face.attr("IX").is_none() && usize::try_from(id).ok() != Some(kept) {
+                set(face, "ID", Some(id.to_string()));
+            }
+            positions.insert(id, table.children.len());
+            kept += 1;
+        }
+        table.children.push(child);
+    }
+    for (&id, name) in &d.face_names {
+        if let Some(XmlNode::Element(face)) = positions.get(&id).and_then(|&i| table.children.get_mut(i)) {
+            if face.attr("NameU").unwrap_or_default() != name {
+                set(face, "NameU", Some(name.clone()));
+            }
+        } else {
+            let mut face = node("FaceName");
+            set(&mut face, "NameU", Some(name.clone()));
+            if usize::try_from(id).ok() != Some(kept) {
+                set(&mut face, "ID", Some(id.to_string()));
+            }
+            table.children.push(XmlNode::Element(face));
+            kept += 1;
+        }
+    }
+    Ok(table)
 }
 fn relationships(path: &str, rels: &[Relationship]) -> Result<Vec<u8>, WriteError> {
     let mut e = XmlElement { name: "Relationships".into(), namespace: crate::REL_NS.into(), ..Default::default() };

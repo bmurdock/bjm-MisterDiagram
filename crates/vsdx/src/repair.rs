@@ -1,7 +1,7 @@
 //! Native import repairs, observed in field/{dangling-connects,duplicate-ids}-2026-10-31.
 //! https://learn.microsoft.com/en-us/office/client-developer/visio/shape-element-shapes_type-complextypevisio-xml
 //! https://learn.microsoft.com/en-us/office/client-developer/visio/connect-element-connects_type-complextypevisio-xml
-use misterdiagram_model::{Connect, Document, Shape};
+use misterdiagram_model::{Attributes, Connect, Document, Shape, XmlElement};
 use std::collections::BTreeSet;
 
 #[derive(Clone, Debug)]
@@ -30,15 +30,28 @@ impl Repairs {
         }
     }
 }
-pub(crate) fn deleted(shape: &Shape) -> bool {
-    shape.sheet.attributes.get("Del").is_some_and(|v| v == "1" || v == "true")
+/// Deleted shapes and their descendants have no live selection or geometry.
+/// https://learn.microsoft.com/en-us/office/client-developer/visio/shape-element-shapes_type-complextypevisio-xml
+pub fn deleted(shape: &Shape) -> bool {
+    marked_deleted(&shape.sheet.attributes)
 }
-pub(crate) fn tombstone(shape: &Shape) -> bool {
-    shape.id == u32::MAX && shape.master_shape.is_some() && deleted(shape)
+pub(crate) fn marked_deleted(attributes: &Attributes) -> bool {
+    matches!(attributes.get("Del").map(String::as_str), Some("1" | "true"))
+}
+/// Only a deleted inherited child uses the maximum ID as a placeholder.
+/// Its source record is keyed by MasterShape, independently of any live ID.
+fn marker(id: u32, attributes: &Attributes) -> bool {
+    id == u32::MAX && marked_deleted(attributes)
+}
+pub(crate) fn tombstone(shape: &Shape) -> Option<u32> {
+    shape.master_shape.filter(|_| marker(shape.id, &shape.sheet.attributes))
+}
+pub(crate) fn source_tombstone(id: u32, shape: &XmlElement) -> Option<u32> {
+    if marker(id, &shape.attributes) { shape.attr("MasterShape")?.parse().ok() } else { None }
 }
 /// The first depth-first occurrence owns an ID. Deleted inherited sentinels are distinct.
 pub(crate) fn first(shape: &Shape, seen: &mut BTreeSet<u32>) -> bool {
-    tombstone(shape) || seen.insert(shape.id)
+    tombstone(shape).is_some() || seen.insert(shape.id)
 }
 /// Live endpoint IDs within one contents part. Sheet 0 names its enclosing PageSheet.
 pub(crate) fn active_ids(shapes: &[Shape]) -> BTreeSet<u32> {

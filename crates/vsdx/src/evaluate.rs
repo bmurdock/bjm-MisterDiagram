@@ -266,9 +266,9 @@ impl<'a> Evaluator<'a> {
             return Ok(self
                 .document
                 .face_names
-                .values()
-                .position(|f| f.eq_ignore_ascii_case(face))
-                .map_or_else(|| face.clone(), |ordinal| ordinal.to_string()));
+                .iter()
+                .find(|(_, f)| f.eq_ignore_ascii_case(face))
+                .map_or_else(|| face.clone(), |(id, _)| id.to_string()));
         }
         if Self::baseline_metadata(scope, name).is_some_and(|m| m.3 == 251) {
             let mut index = index()?;
@@ -1249,6 +1249,16 @@ impl<'a> Evaluator<'a> {
                 return Some(formula.into());
             }
         }
+        // A saved numeric font repeated as a constant formula still
+        // identifies the document face. A calculated ID belongs to the host.
+        if cell.name == "Font"
+            && cell.error.is_none()
+            && let Some(id) = cell.value.as_deref().and_then(saved_font_id)
+            && self.document.face_names.contains_key(&id)
+            && cell.formula.as_deref().and_then(font_constant).is_some_and(|(literal, _)| literal == id)
+        {
+            return None;
+        }
         cell.formula.clone()
     }
     /// Custom arguments live only during invocation; argument-free dependencies share the cell cache.
@@ -1445,7 +1455,8 @@ impl<'a> Evaluator<'a> {
             self.dependency_bytes += bytes;
         }
     }
-    /// The V attribute is already in internal units. Character font names resolve to FaceNames indices.
+    /// The V attribute is already in internal units. Both saved font IDs and
+    /// literal face names resolve to the evaluator's host font ID.
     /// https://learn.microsoft.com/en-us/office/client-developer/visio/cell-elementvisio-xml
     /// https://learn.microsoft.com/en-us/office/client-developer/visio/font-cell-character-section
     /// https://learn.microsoft.com/en-us/office/client-developer/visio/colors-element-visiodocument_type-complextypevisio-xml
@@ -1502,10 +1513,14 @@ impl<'a> Evaluator<'a> {
         }
         if cell.name == "Font"
             && cell.error.is_none()
-            && let Some(name) = cell.value.as_deref()
-            && let Some(index) = self.fonts.iter().find_map(|(i, n)| n.eq_ignore_ascii_case(name).then_some(*i))
+            && let Some(saved) = cell.value.as_deref()
         {
-            return Value::Number(f64::from(index));
+            // Calibri occupies host slot 4 even when document slot 4 belongs
+            // to another face. Formula results already use host IDs.
+            let name = saved_font_id(saved).and_then(|id| self.document.face_names.get(&id)).map_or(saved, String::as_str);
+            if let Some(index) = self.fonts.iter().find_map(|(i, n)| n.eq_ignore_ascii_case(name).then_some(*i)) {
+                return Value::Number(f64::from(index));
+            }
         }
         misterdiagram_sheet::units::cached(cell.value.as_deref(), cell.units.as_deref(), cell.error.as_deref())
     }
@@ -2173,27 +2188,71 @@ fn project_cell_point(cell: &Cell, value: Value) -> Value {
         value
     }
 }
-/// Font IDs are host-specific. The observed blank document and Microsoft's example both
-/// identify Calibri as 4. Other FaceNames retain collision-free document-local IDs; those
-/// IDs are not yet a complete Windows font-profile observation.
-/// https://learn.microsoft.com/en-us/office/client-developer/visio/font-function
-fn font_ids(document: &Document) -> Result<BTreeMap<u32, String>, BuildError> {
-    let faces = Bound::new("face cap", 65536, "faces", FONT_STAGE);
-    let ids = Bound::new("face identity cap", u32::MAX as usize, "identities", FONT_STAGE);
-    faces.check(document.face_names.len())?;
-    let mut fonts = BTreeMap::new();
-    if let Some(name) = document.face_names.values().find(|n| n.eq_ignore_ascii_case("Calibri")) {
-        fonts.insert(4, name.clone());
+/// A numeric Font cache uses the same number syntax as other cached cells.
+/// Only whole, in-range values can refer to a saved FaceName.
+/// https://learn.microsoft.com/en-us/office/client-developer/visio/font-cell-character-section
+pub fn saved_font_id(value: &str) -> Option<u32> {
+    if value.len() > 65536 {
+        return None;
     }
-    for (preferred, name) in &document.face_names {
+    font_number(value.parse().ok()?)
+}
+fn font_number(number: f64) -> Option<u32> {
+    ((0. ..=f64::from(u32::MAX)).contains(&number) && number.fract() == 0.).then_some(number as u32)
+}
+
+/// Identify a unitless font constant and whether it is protected by GUARD.
+/// References and computed font expressions must still execute normally.
+/// https://learn.microsoft.com/en-us/office/client-developer/visio/guard-function
+pub fn font_constant(formula: &str) -> Option<(u32, bool)> {
+    use misterdiagram_sheet::{Expr, parser::UnaryOp};
+    let expr = misterdiagram_sheet::parse(formula).ok()?;
+    let mut value = &expr;
+    let mut guarded = false;
+    loop {
+        match value {
+            Expr::Call { name, args } if name.eq_ignore_ascii_case("GUARD") && args.len() == 1 => {
+                guarded = true;
+                value = args.first()?;
+            }
+            Expr::Unary(UnaryOp::Plus, inner) => value = inner,
+            Expr::Number(number, None) => return Some((font_number(*number)?, guarded)),
+            _ => return None,
+        }
+    }
+}
+
+const FACE_COUNT: Bound = Bound::new("face cap", 65536, "faces", FONT_STAGE);
+const FACE_ID: Bound = Bound::new("face identity cap", u32::MAX as usize, "identities", FONT_STAGE);
+
+/// Map host IDs to the saved face IDs used by evaluation and stencil import.
+/// The observed blank document and Microsoft's example identify Calibri as 4.
+/// Other faces prefer their saved ID when it is free. These IDs are not yet
+/// a complete Windows font-profile observation.
+/// https://learn.microsoft.com/en-us/office/client-developer/visio/font-function
+pub fn document_font_ids(document: &Document) -> Result<BTreeMap<u32, u32>, BuildError> {
+    FACE_COUNT.check(document.face_names.len())?;
+    let mut fonts = BTreeMap::new();
+    if let Some((&saved, _)) = document.face_names.iter().find(|(_, n)| n.eq_ignore_ascii_case("Calibri")) {
+        fonts.insert(4, saved);
+    }
+    for (&preferred, name) in &document.face_names {
         if name.eq_ignore_ascii_case("Calibri") {
             continue;
         }
-        let mut id = *preferred;
+        let mut id = preferred;
         while fonts.contains_key(&id) {
-            id = ids.increment_id(id)?;
+            id = FACE_ID.increment_id(id)?;
         }
-        fonts.insert(id, name.clone());
+        fonts.insert(id, preferred);
+    }
+    Ok(fonts)
+}
+fn font_ids(document: &Document) -> Result<BTreeMap<u32, String>, BuildError> {
+    let mut fonts = BTreeMap::new();
+    for (host, saved) in document_font_ids(document)? {
+        let face = document.face_names.get(&saved).ok_or_else(|| BuildError::other(Error::Value))?;
+        fonts.insert(host, face.clone());
     }
     // Theme faces can be absent from the saved FaceNames table when the capture host
     // substituted a font. Register the requested names without changing saved ordinals.
@@ -2231,10 +2290,10 @@ fn font_ids(document: &Document) -> Result<BTreeMap<u32, String>, BuildError> {
                 Bound::new("face name byte cap", 4096, "bytes", FONT_STAGE).check(name.len())?;
                 if registered.insert(name.to_ascii_lowercase()) {
                     while fonts.contains_key(&next_id) {
-                        next_id = ids.increment_id(next_id)?;
+                        next_id = FACE_ID.increment_id(next_id)?;
                     }
                     Bound::new("theme face identity cap", 65535, "identities", FONT_STAGE).check(next_id as usize)?;
-                    faces.next(fonts.len())?;
+                    FACE_COUNT.next(fonts.len())?;
                     fonts.insert(next_id, name.to_owned());
                 }
             }
@@ -2600,11 +2659,24 @@ mod tests {
         assert_eq!(e.evaluate(scope, "Width"), Value::Number(3.));
     }
     #[test]
+    fn only_whole_numeric_font_values_are_saved_ids() {
+        for value in ["4", "4.0", "4E+00"] {
+            assert_eq!(saved_font_id(value), Some(4));
+        }
+        for value in ["", "Calibri", "4.5", "-1", "4294967296", "NaN", "inf", "FONT(\"Calibri\")"] {
+            assert_eq!(saved_font_id(value), None);
+        }
+    }
+    #[test]
     fn blank_host_font_id_is_distinct_from_facename_position() {
         let mut doc = fixture();
         doc.face_names = BTreeMap::from([(0, "Calibri".into()), (4, "Other".into())]);
         let e = Evaluator::new(&doc).unwrap();
         assert_eq!(e.cached_cell(&cell("Font", "Calibri", None)), Value::Number(4.));
+        assert_eq!(e.cached_cell(&cell("Font", "0", None)), Value::Number(4.));
+        let other = cell("Font", "4", None);
+        assert_eq!(e.cached_cell(&other), Value::Number(5.));
+        assert_eq!(e.serialized_number(Scope::Document, "Font", &other, 5.).unwrap(), "4");
         assert_eq!(e.fonts.get(&5), Some(&"Other".to_string()));
     }
     #[test]

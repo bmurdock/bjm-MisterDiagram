@@ -3,6 +3,7 @@ use crate::{Result, Session, edit::*, operation};
 use misterdiagram_geom::{Affine, Point, Rect};
 use misterdiagram_model::{Shape, ShapeId, Sheet};
 use misterdiagram_vsdx::evaluate::{Evaluator, Scope};
+use misterdiagram_vsdx::shape_deleted;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -26,6 +27,9 @@ fn parent(shapes: &[Shape], id: u32, owner: Option<u32>, depth: usize) -> Result
         return Err(operation("shape nesting limit"));
     }
     for shape in shapes {
+        if shape_deleted(shape) {
+            continue;
+        }
         if shape.id == id {
             return Ok(Some(owner));
         }
@@ -40,6 +44,14 @@ fn siblings(shapes: &mut Vec<Shape>, owner: Option<u32>) -> Result<&mut Vec<Shap
         None => Ok(shapes),
         Some(id) => Ok(&mut shape_mut(shapes, id)?.shapes),
     }
+}
+/// Deleted groups can contain IDs reused by live shapes in another parent.
+/// Resolve the live parent first, then ignore deletion markers among its children.
+pub(crate) fn live_position(shapes: &mut Vec<Shape>, id: u32) -> Result<(&mut Vec<Shape>, usize)> {
+    let owner = parent(shapes, id, None, 0)?.ok_or_else(|| operation("shape not found"))?;
+    let children = siblings(shapes, owner)?;
+    let index = children.iter().position(|s| s.id == id && !shape_deleted(s)).ok_or_else(|| operation("shape not found"))?;
+    Ok((children, index))
 }
 struct Frame {
     pin: Point,
@@ -133,11 +145,12 @@ pub(crate) fn group(s: &mut Session, p: &Value) -> Result<Value> {
             .filter_map(|c| c.from_cell.as_deref().filter(|n| matches!(*n, "BeginX" | "EndX")).map(|n| (c.from_sheet, n.to_owned())))
             .collect::<BTreeSet<_>>();
         let shapes = siblings(&mut page.shapes, owner)?;
-        let position = shapes.iter().position(|s| ids.contains(&s.id)).ok_or_else(|| operation("shape missing"))?;
+        // A deleted master-child marker can share the selected live ID.
+        let selected = |s: &Shape| ids.contains(&s.id) && !shape_deleted(s);
+        let position = shapes.iter().position(selected).ok_or_else(|| operation("shape missing"))?;
         let mut i = 0;
         while i < shapes.len() {
-            let selected = shapes.get(i).is_some_and(|s| ids.contains(&s.id));
-            if selected {
+            if shapes.get(i).is_some_and(selected) {
                 let mut child = shapes.remove(i);
                 let glue_formulas = child
                     .sheet
@@ -193,13 +206,14 @@ pub(crate) fn group(s: &mut Session, p: &Value) -> Result<Value> {
 pub(crate) fn ungroup(s: &mut Session, p: &Value) -> Result<Value> {
     let (index, id, scope) = shape_scope(s, p)?;
     let page = s.document.pages.get(index).ok_or_else(|| operation("page not found"))?;
-    let owner = parent(&page.shapes, id, None, 0)?.ok_or_else(|| operation("shape not found"))?;
     let mut evaluator = Evaluator::new(&s.document).map_err(operation)?;
     let shape = evaluator.shape(scope).ok_or_else(|| operation("shape not found"))?;
-    if shape.shapes.is_empty() {
+    // Deletion records describe the dissolved group. They have no frame to
+    // transform and must not be promoted into its parent's live selection.
+    let children = shape.shapes.iter().filter(|s| !shape_deleted(s)).map(|s| s.id).collect::<Vec<_>>();
+    if children.is_empty() {
         return Err(operation("shape is not a nonempty group"));
     }
-    let children = shape.shapes.iter().map(|s| s.id).collect::<Vec<_>>();
     let group = frame(&mut evaluator, scope)?;
     let mut child_frames = BTreeMap::new();
     for child in &children {
@@ -217,10 +231,9 @@ pub(crate) fn ungroup(s: &mut Session, p: &Value) -> Result<Value> {
             .iter()
             .filter_map(|c| c.from_cell.as_deref().filter(|n| matches!(*n, "BeginX" | "EndX")).map(|n| (c.from_sheet, n.to_owned())))
             .collect::<BTreeSet<_>>();
-        let shapes = siblings(&mut page.shapes, owner)?;
-        let position = shapes.iter().position(|s| s.id == id).ok_or_else(|| operation("group not found"))?;
+        let (shapes, position) = live_position(&mut page.shapes, id)?;
         let group_shape = shapes.remove(position);
-        for (offset, mut child) in group_shape.shapes.into_iter().enumerate() {
+        for (offset, mut child) in group_shape.shapes.into_iter().filter(|s| !shape_deleted(s)).enumerate() {
             let f = child_frames.get(&child.id).ok_or_else(|| operation("frame missing"))?;
             if let Some([a, b]) = f.ends {
                 let a = group.transform * a;

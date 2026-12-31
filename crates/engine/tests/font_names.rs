@@ -138,3 +138,40 @@ fn imported_master_literal_fonts_are_remapped_by_name() {
     assert!(cells.iter().all(|(name, _)| name.parse::<u32>().is_err()));
     assert_eq!(std::fs::read(&path).unwrap(), original);
 }
+
+#[test]
+fn stencil_and_dropped_master_agree_when_a_saved_face_uses_the_calibri_host_id() {
+    use misterdiagram_vsdx::evaluate::{Evaluator, Scope};
+    let mut source = Session::new();
+    source
+        .edit_document(|d, _| {
+            d.face_names = [(4, "Courier New".into()), (9, "Calibri".into())].into();
+            Ok(())
+        })
+        .unwrap();
+    run(&mut source, "shape.draw.rect", json!({"x":1,"y":1,"width":2,"height":1,"text":"Test"}));
+    run(&mut source, "sheet.set", json!({"id":1,"name":"Char.Font","value":4}));
+    run(&mut source, "master.new_from_shape", json!({"id":1,"name":"Collision"}));
+    run(&mut source, "sheet.set", json!({"id":1,"name":"Char.Font","value":4,"formula":"GUARD(4)"}));
+    run(&mut source, "master.new_from_shape", json!({"id":1,"name":"Guarded"}));
+    let path = dir("collision").join("original.vssx");
+    run(&mut source, "file.save", json!({"path":path}));
+    let stencil = misterdiagram_vsdx::read(&path).unwrap();
+    let master = stencil.masters.iter().find(|m| m.name == "Collision").unwrap();
+    let scope = Scope::MasterShape { master: master.id, shape: master.shapes[0].id };
+    let mut evaluator = Evaluator::new(&stencil).unwrap();
+    assert_eq!(evaluator.font_name(4), Some("Calibri"));
+    let body = evaluator.text_body(scope).unwrap();
+    let before = body.paragraphs[0].runs[0].props.font.as_deref().unwrap();
+    let mut destination = Session::new();
+    run(&mut destination, "stencil.open", json!({"path":path}));
+    let id = run(&mut destination, "master.drop", json!({"stencil":1,"master":"Collision","x":5,"y":2}))["id"].clone();
+    let after = run(&mut destination, "shape.inspect", json!({"id":id,"sections":["style"]}));
+    assert_eq!(after["style"]["text"]["font"], before);
+    assert_eq!(before, "Courier New");
+    let id = run(&mut destination, "master.drop", json!({"stencil":1,"master":"Guarded","x":7,"y":2}))["id"].clone();
+    let guarded = run(&mut destination, "shape.inspect", json!({"id":id,"sections":["style"]}));
+    assert_eq!(guarded["style"]["text"]["font"], "Courier New");
+    let error = destination.execute("sheet.set", &json!({"id":id,"name":"Char.Font","value":0})).unwrap_err();
+    assert!(error.to_string().contains("guarded"));
+}

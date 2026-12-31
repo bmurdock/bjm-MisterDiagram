@@ -15,10 +15,12 @@ pub use write::{SaveKind, WriteError, Written, write, write_as, write_as_with_ho
 const REL_NS: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
 const ATTR_REL_NS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const VIS_REL: &str = "http://schemas.microsoft.com/visio/2010/relationships/";
+/// https://learn.microsoft.com/en-us/openspecs/sharepoint_protocols/ms-vsdx/5f293c7f-7a83-4d93-a6e6-d1c67130533e
+const COMMENTS_REL: &str = "http://schemas.microsoft.com/visio/2010/relationships/comments";
 mod cache;
 mod repair;
 pub use cache::shared_content_nodes;
-pub use repair::import_warnings;
+pub use repair::{deleted as shape_deleted, import_warnings};
 mod limits;
 
 /// Shared logical-node admission limit, authorized by Charles on 2026-10-16.
@@ -231,12 +233,7 @@ fn import_package(package: Package, memos: HashMap<String, PartMemo>, already_op
             doc.colors.insert(required_u32(c, "IX")?, string(c, "RGB"));
         }
     }
-    if let Some(fonts) = root.child("FaceNames") {
-        for (i, f) in fonts.elements().filter(|e| e.is_visio("FaceName")).enumerate() {
-            let index = uint(f, "ID")?.or(uint(f, "IX")?).unwrap_or(u32::try_from(i).map_err(|_| bad("font index overflow"))?);
-            doc.face_names.insert(index, string(f, "NameU"));
-        }
-    }
+    doc.face_names = face_names(&root)?;
     retain_xml(&package, &mut doc, &main, root)?;
     let rels = tables.get(&misterdiagram_opc::norm(&main)).ok_or_else(|| bad("missing document relationship table"))?;
     let mut collections = HashSet::new();
@@ -250,7 +247,7 @@ fn import_package(package: Package, memos: HashMap<String, PartMemo>, already_op
             parse_pages(&package, &mut doc, &r.target, &tables, &mut pages)?;
         } else if r.type_uri == format!("{VIS_REL}masters") {
             parse_masters(&package, &mut doc, &r.target, &tables, &mut masters)?;
-        } else if r.type_uri == format!("{VIS_REL}windows") {
+        } else if r.type_uri == format!("{VIS_REL}windows") || (r.type_uri == COMMENTS_REL && package.get(&r.target).is_some()) {
             let root = part_xml(&package, &r.target)?;
             retain_xml(&package, &mut doc, &r.target, root)?;
         }
@@ -290,6 +287,20 @@ fn string(e: &XmlElement, k: &str) -> String {
 }
 fn uint(e: &XmlElement, k: &str) -> Result<Option<u32>, ReadError> {
     e.attr(k).map(|s| s.parse().map_err(|_| bad(format!("invalid {}.{k}", e.name)))).transpose()
+}
+// Retain the reader's ID / IX / physical position precedence, including for
+// documents that mix explicit and positional face references.
+fn face_index(face: &XmlElement, position: usize) -> Result<u32, ReadError> {
+    Ok(uint(face, "ID")?.or(uint(face, "IX")?).unwrap_or(u32::try_from(position).map_err(|_| bad("font index overflow"))?))
+}
+fn face_names(root: &XmlElement) -> Result<BTreeMap<u32, String>, ReadError> {
+    let mut names = BTreeMap::new();
+    if let Some(fonts) = root.child("FaceNames") {
+        for (i, face) in fonts.elements().filter(|e| e.is_visio("FaceName")).enumerate() {
+            names.insert(face_index(face, i)?, string(face, "NameU"));
+        }
+    }
+    Ok(names)
 }
 fn required_u32(e: &XmlElement, k: &str) -> Result<u32, ReadError> {
     uint(e, k)?.ok_or_else(|| bad(format!("missing {}.{k}", e.name)))

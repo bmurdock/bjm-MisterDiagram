@@ -126,6 +126,11 @@ three deprecated attribute-decoding calls with explicit decoding and unescaping.
 The replacement preserves the prior literal-whitespace behavior; the new
 normalization methods would change it. No implementation code was copied.
 
+For #56, [W3C XML Schema Part 2, section 3.2.18](https://www.w3.org/TR/xmlschema-2/#QName)
+was consulted on 2026-12-30 to check how qualified names in extension values
+depend on namespace declarations inherited from a group. The regression uses
+contributor-authored XML.
+
 ## 4. Excluded content
 
 This repository never contains Microsoft's shipped stencils, templates, fonts, icons or

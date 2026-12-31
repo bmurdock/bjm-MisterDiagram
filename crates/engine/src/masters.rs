@@ -1,7 +1,7 @@
 //! Master copying, instance overrides and document-stencil authoring.
 use crate::{Result, Session, edit::*, operation};
 use misterdiagram_model::{Document, Shape, ShapeId, Sheet};
-use misterdiagram_vsdx::evaluate::{Evaluator, Scope};
+use misterdiagram_vsdx::evaluate::{Evaluator, Scope, font_constant, saved_font_id};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -29,9 +29,28 @@ fn part_name(doc: &Document) -> Result<String> {
 fn cells_mut(sheet: &mut Sheet) -> impl Iterator<Item = &mut misterdiagram_model::Cell> {
     sheet.cells.iter_mut().chain(sheet.sections.iter_mut().flat_map(|s| s.cells.iter_mut().chain(s.rows.iter_mut().flat_map(|r| r.cells.iter_mut()))))
 }
-fn copy_fonts(doc: &mut Document, source: &Document) -> Result<BTreeMap<u32, String>> {
-    let mut map = BTreeMap::new();
-    for (ordinal, name) in source.face_names.values().enumerate() {
+#[derive(Default)]
+struct FontMap {
+    host_to_saved: BTreeMap<u32, u32>,
+    destinations: BTreeMap<u32, (u32, String)>,
+}
+impl FontMap {
+    fn destination(&self, cached: Option<u32>, constant: Option<u32>) -> Option<&(u32, String)> {
+        let reference = constant.or(cached)?;
+        // Only a matching cache can identify a saved literal. A stale or
+        // absent cache leaves the source host's formula result authoritative.
+        if cached == Some(reference)
+            && let Some(face) = self.destinations.get(&reference)
+        {
+            return Some(face);
+        }
+        self.destinations.get(self.host_to_saved.get(&reference)?)
+    }
+}
+fn copy_fonts(doc: &mut Document, source: &Document) -> Result<FontMap> {
+    let host_to_saved = misterdiagram_vsdx::evaluate::document_font_ids(source).map_err(operation)?;
+    let mut destinations = BTreeMap::new();
+    for (&source_id, name) in &source.face_names {
         if !doc.face_names.values().any(|v| v.eq_ignore_ascii_case(name)) {
             if doc.face_names.len() >= 65536 {
                 return Err(operation("font count limit"));
@@ -39,26 +58,39 @@ fn copy_fonts(doc: &mut Document, source: &Document) -> Result<BTreeMap<u32, Str
             let id = doc.face_names.keys().max().map_or(Some(0), |v| v.checked_add(1)).ok_or_else(|| operation("font ID limit"))?;
             doc.face_names.insert(id, name.clone());
         }
-        let destination = doc.face_names.values().find(|v| v.eq_ignore_ascii_case(name)).ok_or_else(|| operation("font mapping missing"))?;
-        map.insert(u32::try_from(ordinal).map_err(operation)?, destination.clone());
+        let (&id, destination) =
+            doc.face_names.iter().find(|(_, v)| v.eq_ignore_ascii_case(name)).ok_or_else(|| operation("font mapping missing"))?;
+        destinations.insert(source_id, (id, destination.clone()));
     }
-    Ok(map)
+    Ok(FontMap { host_to_saved, destinations })
 }
-/// Active master imports resolve source font ordinals to face-name literals.
+/// Active master imports use face-name literals. A guarded constant keeps its
+/// protection and refers to the corresponding ID in the destination table.
 /// https://learn.microsoft.com/en-us/office/client-developer/visio/font-cell-character-section
-fn map_fonts(sheet: &mut Sheet, fonts: &BTreeMap<u32, String>) {
+/// https://learn.microsoft.com/en-us/office/client-developer/visio/guard-function
+fn map_fonts(sheet: &mut Sheet, fonts: &FontMap) {
     for c in cells_mut(sheet) {
-        if c.name == "Font"
-            && let Some(new) = c.value.as_deref().and_then(|v| v.parse::<u32>().ok()).and_then(|id| fonts.get(&id))
-        {
-            c.value = Some(new.clone());
-            if c.formula.as_deref().is_some_and(|f| f.parse::<u32>().is_ok()) {
+        if c.name != "Font" {
+            continue;
+        }
+        let cached = c.value.as_deref().and_then(saved_font_id);
+        if c.value.is_some() && cached.is_none() {
+            continue;
+        }
+        let constant = c.formula.as_deref().and_then(font_constant);
+        let Some((id, name)) = fonts.destination(cached, constant.map(|(n, _)| n)) else { continue };
+        if matches!(constant, Some((_, true))) {
+            c.value = Some(id.to_string());
+            c.formula = Some(format!("GUARD({id})"));
+        } else {
+            c.value = Some(name.clone());
+            if constant.is_some() {
                 c.formula = None;
             }
         }
     }
 }
-fn copy_styles(doc: &mut Document, source: &Document, fonts: &BTreeMap<u32, String>) -> Result<BTreeMap<u32, u32>> {
+fn copy_styles(doc: &mut Document, source: &Document, fonts: &FontMap) -> Result<BTreeMap<u32, u32>> {
     let mut map = BTreeMap::new();
     let mut copies = vec![];
     let mut next = doc.styles.iter().map(|s| s.id).max().unwrap_or(0).checked_add(1).ok_or_else(|| operation("style ID overflow"))?;
@@ -121,13 +153,7 @@ fn imported_ids(shapes: &[Shape]) -> Result<BTreeMap<u32, u32>> {
     let mapped = map_shape_ids(shapes, 5)?;
     if mapped.keys().all(|id| *id >= 5) { Ok(mapped.keys().map(|id| (*id, *id)).collect()) } else { Ok(mapped) }
 }
-fn rewrite_shapes(
-    shapes: &mut [Shape],
-    ids: &BTreeMap<u32, u32>,
-    styles: &BTreeMap<u32, u32>,
-    fonts: &BTreeMap<u32, String>,
-    depth: usize,
-) -> Result<()> {
+fn rewrite_shapes(shapes: &mut [Shape], ids: &BTreeMap<u32, u32>, styles: &BTreeMap<u32, u32>, fonts: &FontMap, depth: usize) -> Result<()> {
     if depth > 128 {
         return Err(operation("master shape nesting limit"));
     }
@@ -632,7 +658,7 @@ pub(crate) fn new_from_shape(s: &mut Session, p: &Value) -> Result<Value> {
         }
 
         let styles = doc.styles.iter().map(|s| (s.id, s.id)).collect();
-        rewrite_shapes(&mut master.shapes, &ids, &styles, &BTreeMap::new(), 0)?;
+        rewrite_shapes(&mut master.shapes, &ids, &styles, &FontMap::default(), 0)?;
         let root = master.shapes.first_mut().ok_or_else(|| operation("master shape missing"))?;
         set_number(&mut root.sheet, "PinX", (width + stroke) / 2.)?;
         set_number(&mut root.sheet, "PinY", (height + stroke) / 2.)?;
@@ -647,6 +673,68 @@ pub(crate) fn new_from_shape(s: &mut Session, p: &Value) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn imported_master_font_uses_the_source_face_id() {
+        let mut source = misterdiagram_model::skeleton::document(false);
+        source.face_names = [(7, "Courier New".into()), (9, "Calibri".into())].into();
+        let mut destination = misterdiagram_model::skeleton::document(false);
+        let mut sheet = Sheet::default();
+        for id in ["7", "7.0", "7E+00"] {
+            sheet.cells.push(misterdiagram_model::Cell {
+                name: "Font".into(),
+                value: Some(id.into()),
+                formula: Some(id.into()),
+                ..Default::default()
+            });
+        }
+        map_fonts(&mut sheet, &copy_fonts(&mut destination, &source).unwrap());
+        for cell in sheet.cells {
+            assert_eq!(cell.value.as_deref(), Some("Courier New"));
+            assert!(cell.formula.is_none());
+        }
+    }
+
+    #[test]
+    fn imported_master_font_constant_takes_precedence_over_a_stale_cache() {
+        let mut source = misterdiagram_model::skeleton::document(false);
+        source.face_names = [(4, "Courier New".into()), (7, "Arial".into()), (8, "Georgia".into()), (9, "Calibri".into())].into();
+        let mut destination = misterdiagram_model::skeleton::document(false);
+        let fonts = copy_fonts(&mut destination, &source).unwrap();
+        for (formula, face) in [("8", "Georgia"), ("4", "Calibri"), ("5", "Courier New")] {
+            let mut sheet = Sheet::default();
+            for f in [formula.to_owned(), format!("GUARD({formula})")] {
+                sheet.cells.push(misterdiagram_model::Cell { name: "Font".into(), value: Some("7".into()), formula: Some(f), ..Default::default() });
+            }
+            map_fonts(&mut sheet, &fonts);
+            assert_eq!(sheet.cells[0].value.as_deref(), Some(face), "source formula {formula}");
+            assert!(sheet.cells[0].formula.is_none());
+            let id = sheet.cells[1].value.as_ref().unwrap().parse::<u32>().unwrap();
+            assert_eq!(destination.face_names[&id], face);
+            assert_eq!(sheet.cells[1].formula, Some(format!("GUARD({id})")));
+        }
+    }
+
+    #[test]
+    fn imported_master_uses_source_host_ids_when_a_saved_reference_is_missing() {
+        let mut source = misterdiagram_model::skeleton::document(false);
+        source.face_names = [(8, "Georgia".into()), (9, "Calibri".into())].into();
+        let mut destination = misterdiagram_model::skeleton::document(false);
+        destination.face_names = [(4, "Courier New".into())].into();
+        let fonts = copy_fonts(&mut destination, &source).unwrap();
+        for (value, formula, face) in [(None, Some("8"), "Georgia"), (Some("4"), None, "Calibri"), (Some("4"), Some("4"), "Calibri")] {
+            let mut sheet = Sheet::default();
+            sheet.cells.push(misterdiagram_model::Cell {
+                name: "Font".into(),
+                value: value.map(str::to_owned),
+                formula: formula.map(str::to_owned),
+                ..Default::default()
+            });
+            map_fonts(&mut sheet, &fonts);
+            assert_eq!(sheet.cells[0].value.as_deref(), Some(face), "V={value:?} F={formula:?}");
+            assert!(sheet.cells[0].formula.is_none());
+        }
+    }
+
     /// https://learn.microsoft.com/en-us/office/client-developer/visio/introduction-to-the-visio-file-formatvsdx
     #[test]
     fn nested_resource_copies_reserve_cumulative_nodes_before_allocation() {

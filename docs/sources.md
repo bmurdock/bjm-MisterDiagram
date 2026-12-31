@@ -81,6 +81,7 @@ that the page was consulted during this session.
 | <https://learn.microsoft.com/en-us/office/client-developer/visio/colorschemeindex-cell-theme-properties-section> | `crates/vsdx/src/evaluate/inherit.rs` |
 | <https://learn.microsoft.com/en-us/office/client-developer/visio/comment-cell-annotation-section> | `crates/vsdx/src/evaluate/string_cells.rs` |
 | <https://learn.microsoft.com/en-us/office/client-developer/visio/comment-cell-miscellaneous-section> | `crates/vsdx/src/evaluate/string_cells.rs` |
+| <https://learn.microsoft.com/en-us/office/client-developer/visio/commententry-element-commentlist_type-complextypevisio-xml> | `crates/vsdx/src/write.rs` |
 | <https://learn.microsoft.com/en-us/office/client-developer/visio/compoundtype-cell-line-format-section> | `crates/render/src/scene.rs`, `crates/render/src/style.rs`, `crates/render/tests/pdf_strokes.rs` |
 | <https://learn.microsoft.com/en-us/office/client-developer/visio/confixedcode-cell-shape-layout-section> | `crates/engine/tests/route_scope.rs`, `crates/route/src/fixed.rs`, `crates/route/src/glue_host.rs` |
 | <https://learn.microsoft.com/en-us/office/client-developer/visio/conlinejumpcode-cell-shape-layout-section> | `crates/route/src/jumps.rs` |
@@ -118,6 +119,7 @@ that the page was consulted during this session.
 | <https://learn.microsoft.com/en-us/office/client-developer/visio/eventlist-element-visiodocument_type-complextypevisio-xml> | `crates/model/src/lib.rs` |
 | <https://learn.microsoft.com/en-us/office/client-developer/visio/eventxfmod-cell-events-section> | `crates/route/src/glue_host.rs`, `crates/route/src/orthogonal.rs` |
 | <https://learn.microsoft.com/en-us/office/client-developer/visio/facename-element-facenames_type-complextypevisio-xml> | `crates/model/src/lib.rs`, `crates/model/src/skeleton.rs` |
+| <https://learn.microsoft.com/en-us/office/client-developer/visio/facename_type-complextypevisio-xml> | `crates/vsdx/src/write.rs` |
 | <https://learn.microsoft.com/en-us/office/client-developer/visio/facenames-element-visiodocument_type-complextypevisio-xml> | `crates/engine/tests/authoring.rs`, `crates/model/src/lib.rs`, `crates/model/src/skeleton.rs`, `crates/sheet/src/eval.rs`, `crates/vsdx/src/write.rs` |
 | <https://learn.microsoft.com/en-us/office/client-developer/visio/fieldpicture-function> | `crates/sheet/src/functions/constructors.rs`, `crates/vsdx/tests/string_cell_evaluation.rs` |
 | <https://learn.microsoft.com/en-us/office/client-developer/visio/fill-format-section> | `crates/engine/src/inspect/style.rs` |
@@ -149,7 +151,7 @@ that the page was consulted during this session.
 | <https://learn.microsoft.com/en-us/office/client-developer/visio/getref-function> | `crates/sheet/src/functions/references.rs` |
 | <https://learn.microsoft.com/en-us/office/client-developer/visio/gravity-function> | `crates/sheet/src/functions/numeric.rs` |
 | <https://learn.microsoft.com/en-us/office/client-developer/visio/green-function> | `crates/sheet/src/functions/color.rs` |
-| <https://learn.microsoft.com/en-us/office/client-developer/visio/guard-function> | `crates/sheet/src/functions/mod.rs` |
+| <https://learn.microsoft.com/en-us/office/client-developer/visio/guard-function> | `crates/engine/src/masters.rs`, `crates/sheet/src/functions/mod.rs`, `crates/vsdx/src/evaluate.rs` |
 | <https://learn.microsoft.com/en-us/office/client-developer/visio/height-cell-shape-transform-section> | `crates/engine/src/arrange.rs`, `crates/engine/src/shapes.rs`, `crates/vsdx/src/evaluate/units.rs` |
 | <https://learn.microsoft.com/en-us/office/client-developer/visio/horzalign-cell-paragraph-section> | `crates/engine/src/content.rs`, `crates/vsdx/src/evaluate/text.rs`, `tools/oracle/make-corpus.ps1` |
 | <https://learn.microsoft.com/en-us/office/client-developer/visio/hsl-function> | `crates/sheet/src/functions/color.rs` |
@@ -212,6 +214,7 @@ that the page was consulted during this session.
 | <https://learn.microsoft.com/en-us/office/client-developer/visio/lumdiff-function> | `crates/sheet/src/functions/color_adjust.rs` |
 | <https://learn.microsoft.com/en-us/office/client-developer/visio/magnitude-function> | `crates/sheet/src/functions/extras.rs` |
 | <https://learn.microsoft.com/en-us/office/client-developer/visio/master-element-masters_type-complextypevisio-xml> | `crates/engine/src/masters.rs`, `crates/engine/src/network.rs`, `crates/model/src/lib.rs`, `crates/model/src/skeleton.rs` |
+| <https://learn.microsoft.com/en-us/office/client-developer/visio/master_type-complextypevisio-xml> | `crates/vsdx/src/write.rs` |
 | <https://learn.microsoft.com/en-us/office/client-developer/visio/mastercontents-elementvisio-xml> | `crates/vsdx/src/cache.rs` |
 | <https://learn.microsoft.com/en-us/office/client-developer/visio/masters-elementvisio-xml> | `crates/vsdx/src/write/format.rs` |
 | <https://learn.microsoft.com/en-us/office/client-developer/visio/mastershortcut-element-masters_type-complextypevisio-xml> | `crates/model/src/lib.rs` |
@@ -236,6 +239,7 @@ that the page was consulted during this session.
 | <https://learn.microsoft.com/en-us/office/client-developer/visio/objtype-cell-miscellaneous-section> | `crates/engine/tests/route_scope.rs`, `crates/route/src/changes.rs`, `crates/route/src/orthogonal.rs`, `crates/route/src/scope.rs` |
 | <https://learn.microsoft.com/en-us/office/client-developer/visio/or-function> | `crates/sheet/src/functions/mod.rs` |
 | <https://learn.microsoft.com/en-us/office/client-developer/visio/page-element-pages_type-complextypevisio-xml> | `crates/engine/src/inspect.rs`, `crates/model/src/lib.rs`, `crates/model/src/skeleton.rs`, `crates/model/tests/from_scratch.rs`, `crates/render/src/scene.rs`, `crates/vsdx/src/write.rs`, `tools/oracle/accept_report.py` |
+| <https://learn.microsoft.com/en-us/office/client-developer/visio/page_type-complextypevisio-xml> | `crates/vsdx/src/write.rs` |
 | <https://learn.microsoft.com/en-us/office/client-developer/visio/pagecontents-elementvisio-xml> | `crates/vsdx/src/cache.rs`, `crates/vsdx/src/repair.rs` |
 | <https://learn.microsoft.com/en-us/office/client-developer/visio/pageheight-cell-page-properties-section> | `crates/engine/src/pages.rs` |
 | <https://learn.microsoft.com/en-us/office/client-developer/visio/pagelinejumpdirx-cell-page-layout-section> | `crates/route/src/jumps.rs` |
@@ -304,7 +308,9 @@ that the page was consulted during this session.
 | <https://learn.microsoft.com/en-us/office/client-developer/visio/shaperoutestyle-cell-shape-layout-section> | `crates/engine/src/layout.rs`, `crates/engine/src/layout/shared.rs`, `crates/engine/src/layout/tree.rs`, `crates/engine/tests/connector_stubs.rs`, `crates/engine/tests/mixed_glue.rs`, `crates/route/src/lanes.rs`, `crates/route/src/orthogonal.rs`, `crates/route/src/stub.rs`, `crates/route/tests/lanes.rs`, `tools/oracle/b25/layout-witness.ps1` |
 | <https://learn.microsoft.com/en-us/office/client-developer/visio/shapeshdwblur-cell-fill-format-section> | `crates/render/src/shadow.rs` |
 | <https://learn.microsoft.com/en-us/office/client-developer/visio/shapeshdwoffsetx-cell-fill-format-section> | `crates/render/src/shadow.rs` |
+| <https://learn.microsoft.com/en-us/office/client-developer/visio/shapesheet_type-complextypevisio-xml> | `crates/vsdx/src/write/model.rs` |
 | <https://learn.microsoft.com/en-us/office/client-developer/visio/shapetext-function> | `crates/sheet/src/functions/text_metrics.rs` |
+| <https://learn.microsoft.com/en-us/office/client-developer/visio/sheet_type-complextypevisio-xml> | `crates/vsdx/src/write/model.rs` |
 | <https://learn.microsoft.com/en-us/office/client-developer/visio/sign-function> | `crates/sheet/src/functions/extras.rs` |
 | <https://learn.microsoft.com/en-us/office/client-developer/visio/sin-function-visioshapesheet> | `crates/sheet/src/functions/numeric.rs` |
 | <https://learn.microsoft.com/en-us/office/client-developer/visio/sinh-function> | `crates/sheet/src/functions/numeric.rs` |
@@ -455,6 +461,8 @@ that the page was consulted during this session.
 | <https://learn.microsoft.com/en-us/openspecs/sharepoint_protocols/ms-vsdx/47b8caad-1ea2-4119-84c7-4d9901100b03> | `crates/vsdx/src/evaluate/geometry.rs` |
 | <https://learn.microsoft.com/en-us/openspecs/sharepoint_protocols/ms-vsdx/4f684ea2-7ae3-40d7-8956-b0a7a5cf2a26> | `crates/sheet/src/host.rs` |
 | <https://learn.microsoft.com/en-us/openspecs/sharepoint_protocols/ms-vsdx/59214758-549c-4f99-a4de-de2bf5fb08d3> | `crates/vsdx/src/evaluate/defaults.rs`, `crates/vsdx/src/evaluate/inherit.rs`, `crates/vsdx/tests/style_selectors.rs` |
+| <https://learn.microsoft.com/en-us/openspecs/sharepoint_protocols/ms-vsdx/5f293c7f-7a83-4d93-a6e6-d1c67130533e> | `crates/vsdx/src/lib.rs` |
+| <https://learn.microsoft.com/en-us/openspecs/sharepoint_protocols/ms-vsdx/60086b03-a61f-4e25-ac5b-943c02a66d8e> | `crates/vsdx/src/write.rs` |
 | <https://learn.microsoft.com/en-us/openspecs/sharepoint_protocols/ms-vsdx/64509af3-e393-4ac1-9474-949c50d4b06f> | `crates/vsdx/src/evaluate/inherit.rs`, `crates/vsdx/tests/style_selectors.rs` |
 | <https://learn.microsoft.com/en-us/openspecs/sharepoint_protocols/ms-vsdx/68bb0221-d8a1-476e-a132-8c60a49cea63> | `crates/theme/src/resolve.rs` |
 | <https://learn.microsoft.com/en-us/openspecs/sharepoint_protocols/ms-vsdx/6f23bcc4-af93-4023-a380-3e78a228e166> | `crates/sheet/src/units.rs` |
@@ -489,3 +497,4 @@ that the page was consulted during this session.
 | <https://www.w3.org/TR/SVG11/text.html#TextElement> | `crates/render/src/svg/text.rs` |
 | <https://www.w3.org/TR/SVG2/linking.html#Links> | `crates/render/src/svg.rs` |
 | <https://www.w3.org/TR/css-fonts-4/#font-family-prop> | `crates/render/src/svg/text.rs` |
+| <https://www.w3.org/TR/xmlschema-2/#QName> | `crates/vsdx/src/write/source.rs` |
